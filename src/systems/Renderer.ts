@@ -1,0 +1,288 @@
+import * as T from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
+import { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
+import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { damp, clamp } from "../core/math";
+import type { Motorcycle } from "../physics/Motorcycle";
+export class Graphics {
+  renderer: T.WebGLRenderer;
+  scene = new T.Scene();
+  camera = new T.PerspectiveCamera(42, 1, 0.07, 4000);
+  composer: EffectComposer;
+  ao: SSAOPass;
+  dof: BokehPass;
+  blur: ShaderPass;
+  fxaa: ShaderPass;
+  sun = new T.DirectionalLight(0xfff1d6, 3.4);
+  fill = new T.HemisphereLight(0xd8ede7, 0x3c463b, 2.1);
+  garageLights: T.Light[] = [];
+  sky: T.Mesh;
+  env: T.Texture;
+  quality = "Auto";
+  pixelRatio = 1;
+  fps = 60;
+  cameraMode = 0;
+  garageYaw = -1.05;
+  garagePitch = 0.14;
+  garageZoom = 4.8;
+  target = new T.Vector3();
+  camPos = new T.Vector3();
+  fpsWindow = 0;
+  fpsFrames = 0;
+  low = false;
+  cinemaTime = 0;
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: "high-performance",
+    });
+    this.renderer.setClearColor(0x17211c);
+    this.renderer.toneMapping = T.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.outputColorSpace = T.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+    const pmrem = new T.PMREMGenerator(this.renderer),
+      room = new RoomEnvironment();
+    this.env = pmrem.fromScene(room, 0.04).texture;
+    this.scene.environment = this.env;
+    room.dispose();
+    pmrem.dispose();
+    this.sun.position.set(-60, 110, 50);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(this.sun.shadow.camera, {
+      left: -45,
+      right: 45,
+      top: 45,
+      bottom: -45,
+      near: 0.5,
+      far: 300,
+    });
+    this.sun.shadow.bias = -0.0003;
+    this.sun.shadow.normalBias = 0.035;
+    this.scene.add(this.sun, this.sun.target, this.fill);
+    for (const [x, y, z, color, intensity] of [
+      [-3, 4, 1, 0xe5ffcc, 22],
+      [3, 3, -2, 0xb4d0ed, 18],
+      [0, 5, 2, 0xffffff, 16],
+    ]) {
+      const l = new T.PointLight(color, intensity, 14, 2);
+      l.position.set(x, y, z);
+      this.scene.add(l);
+      this.garageLights.push(l);
+    }
+    this.sky = new T.Mesh(
+      new T.SphereGeometry(1800, 24, 16),
+      new T.ShaderMaterial({
+        side: T.BackSide,
+        depthWrite: false,
+        uniforms: {
+          top: { value: new T.Color(0x789dba) },
+          bottom: { value: new T.Color(0xdbe4d7) },
+        },
+        vertexShader:
+          "varying vec3 vPos; void main(){vPos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+        fragmentShader:
+          "uniform vec3 top; uniform vec3 bottom; varying vec3 vPos; void main(){float h=normalize(vPos).y;gl_FragColor=vec4(mix(bottom,top,pow(max(h,0.),.6)),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}",
+      }),
+    );
+    this.scene.add(this.sky);
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.ao = new SSAOPass(
+      this.scene,
+      this.camera,
+      innerWidth / 2,
+      innerHeight / 2,
+      12,
+    );
+    this.ao.kernelRadius = 0.34;
+    this.ao.minDistance = 0.001;
+    this.ao.maxDistance = 0.12;
+    this.ao.enabled = false;
+    this.composer.addPass(this.ao);
+    this.dof = new BokehPass(this.scene, this.camera, {
+      focus: 8,
+      aperture: 0.000035,
+      maxblur: 0.003,
+    });
+    this.dof.enabled = false;
+    this.composer.addPass(this.dof);
+    this.blur = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, strength: { value: 0 } },
+      vertexShader:
+        "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader:
+        "uniform sampler2D tDiffuse;uniform float strength;varying vec2 vUv;void main(){vec2 dir=(vUv-vec2(.5,.55))*strength;vec4 col=texture2D(tDiffuse,vUv)*.4;col+=texture2D(tDiffuse,vUv-dir)*.25;col+=texture2D(tDiffuse,vUv-dir*2.)*.2;col+=texture2D(tDiffuse,vUv-dir*3.)*.15;gl_FragColor=col;}",
+    });
+    this.composer.addPass(this.blur);
+    const bloom = new UnrealBloomPass(new T.Vector2(800, 600), 0.16, 0.5, 1.4);
+    this.composer.addPass(bloom);
+    this.fxaa = new ShaderPass(FXAAShader);
+    this.composer.addPass(this.fxaa);
+    this.composer.addPass(new OutputPass());
+    this.resize();
+    window.addEventListener("resize", () => this.resize());
+  }
+  setQuality(q: string) {
+    this.quality = q;
+    this.low =
+      q === "Low" ||
+      (q === "Auto" &&
+        (matchMedia("(pointer:coarse)").matches || this.fps < 35));
+    this.renderer.shadowMap.enabled = !this.low;
+    this.pixelRatio = Math.min(devicePixelRatio, this.low ? 1 : 1.6);
+    this.ao.enabled = q === "High";
+    this.resize();
+  }
+  resize() {
+    const w = innerWidth,
+      h = innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.setSize(w, h);
+    this.composer.setPixelRatio(this.pixelRatio);
+    this.composer.setSize(w, h);
+    this.ao?.setSize(Math.floor(w / 2), Math.floor(h / 2));
+    this.fxaa.uniforms.resolution.value.set(
+      1 / (w * this.pixelRatio),
+      1 / (h * this.pixelRatio),
+    );
+  }
+  garage() {
+    this.dof.enabled = false;
+    this.blur.uniforms.strength.value = 0;
+    this.sky.visible = false;
+    this.scene.background = new T.Color(0x111a16);
+    this.scene.fog = new T.FogExp2(0x111a16, 0.042);
+    this.garageLights.forEach((x) => (x.visible = true));
+    this.scene.environmentIntensity = 0.3;
+    this.sun.intensity = 0.45;
+    this.fill.intensity = 0.25;
+    this.renderer.toneMappingExposure = 0.95;
+  }
+  race(sky: number, night = false) {
+    this.sky.visible = true;
+    this.scene.environmentIntensity = 0.4;
+    this.scene.background = null;
+    const color = new T.Color(sky);
+    (this.sky.material as T.ShaderMaterial).uniforms.bottom.value.copy(color);
+    (this.sky.material as T.ShaderMaterial).uniforms.top.value
+      .copy(color)
+      .multiplyScalar(night ? 0.5 : 0.65);
+    this.scene.fog = new T.FogExp2(sky, night ? 0.0018 : 0.0011);
+    this.garageLights.forEach((x) => (x.visible = false));
+    this.sun.intensity = night ? 1.3 : 2.6;
+    this.fill.intensity = night ? 0.8 : 1.3;
+    this.renderer.toneMappingExposure = night ? 1.2 : 1.0;
+  }
+  garageCamera(dt: number, menu: boolean) {
+    const zoom = this.garageZoom * (innerWidth < 700 ? 1.3 : 1);
+    const p = new T.Vector3(
+      Math.sin(this.garageYaw) * zoom,
+      1.1 + this.garagePitch * zoom,
+      Math.cos(this.garageYaw) * zoom,
+    );
+    this.camera.position.lerp(p, 1 - Math.exp(-dt * 6));
+    this.target.lerp(new T.Vector3(0, 0.85, 0), 1 - Math.exp(-dt * 7));
+    this.camera.fov = damp(this.camera.fov, 39, 6, dt);
+    const portrait = innerWidth < 600 && innerHeight > innerWidth;
+    this.camera.setViewOffset(
+      innerWidth,
+      innerHeight,
+      portrait ? 0 : menu ? -innerWidth * 0.16 : -innerWidth * 0.12,
+      portrait ? (menu ? -innerHeight * 0.19 : innerHeight * 0.2) : 0,
+      innerWidth,
+      innerHeight,
+    );
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(this.target);
+  }
+  raceCamera(b: Motorcycle, dt: number, replay = false) {
+    this.camera.clearViewOffset();
+    this.dof.enabled = replay && !this.low;
+    (this.dof.uniforms as any).focus.value = 8;
+    this.blur.uniforms.strength.value = replay
+      ? 0
+      : clamp((b.speed - 35) / 1200, 0, 0.025);
+    const h = b.heading,
+      forward = new T.Vector3(Math.sin(h), 0, Math.cos(h));
+    let offset = new T.Vector3(),
+      target = new T.Vector3(b.x, b.y + 1, b.z);
+    this.cinemaTime += dt;
+    const mode = replay ? 3 : this.cameraMode;
+    if (mode === 0) {
+      offset.copy(forward).multiplyScalar(-5.2 - b.speed * 0.017);
+      offset.y = 2.65;
+      target.addScaledVector(forward, 4 + b.speed * 0.08);
+    }
+    if (mode === 1) {
+      offset.copy(forward).multiplyScalar(-3.3);
+      offset.y = 1.8;
+      target.addScaledVector(forward, 6);
+    }
+    if (mode === 2) {
+      offset.copy(forward).multiplyScalar(0.19);
+      offset.y = 1.34;
+      offset.x += b.lean * 0.12;
+      target
+        .copy(new T.Vector3(b.x, b.y + 1.25, b.z))
+        .addScaledVector(forward, 20);
+    }
+    if (mode === 3) {
+      const a = h + Math.sin(this.cinemaTime * 0.17) * 1.6 + 2.5;
+      offset.set(
+        Math.sin(a) * 8,
+        2.4 + Math.sin(this.cinemaTime * 0.3),
+        Math.cos(a) * 8,
+      );
+      target.addScaledVector(forward, 1.5);
+    }
+    const desired = new T.Vector3(b.x, b.y, b.z).add(offset),
+      k = mode === 2 ? 25 : mode === 3 ? 3 : 6;
+    if (this.camera.position.distanceTo(desired) > 70)
+      this.camera.position.copy(desired);
+    this.camera.position.lerp(desired, 1 - Math.exp(-dt * k));
+    this.target.lerp(target, 1 - Math.exp(-dt * 10));
+    this.camera.up
+      .set(
+        -Math.sin(h + Math.PI / 2) * b.lean * 0.06,
+        1,
+        -Math.cos(h + Math.PI / 2) * b.lean * 0.06,
+      )
+      .normalize();
+    this.camera.lookAt(this.target);
+    this.camera.fov = damp(
+      this.camera.fov,
+      mode === 2 ? 76 : clamp(53 + b.speed * 0.31, 53, 78),
+      4,
+      dt,
+    );
+    this.camera.updateProjectionMatrix();
+    this.sun.target.position.set(b.x, b.y, b.z);
+    this.sun.position.set(b.x - 60, b.y + 110, b.z + 50);
+    this.sky.position.set(b.x, 0, b.z);
+  }
+  draw(dt: number) {
+    this.fpsFrames++;
+    this.fpsWindow += dt;
+    if (this.fpsWindow > 1) {
+      this.fps = this.fpsFrames / this.fpsWindow;
+      this.fpsFrames = 0;
+      this.fpsWindow = 0;
+      if (this.quality === "Auto" && this.fps < 28 && !this.low)
+        this.setQuality("Auto");
+    }
+    if (this.low) this.renderer.render(this.scene, this.camera);
+    else this.composer.render(dt);
+  }
+}
