@@ -85,7 +85,11 @@ class Game {
     window.addEventListener("pagehide", () => persist(this.save));
   }
   async init() {
+    const physicsStatus = document.getElementById("loading-status");
+    if (physicsStatus) physicsStatus.textContent = "Starting physics…";
     await this.collision.init();
+    const status = document.getElementById("loading-status");
+    if (status) status.textContent = "Preparing motorcycles…";
     this.rebuildPreview();
     this.show("home");
     document.getElementById("loading")!.style.opacity = "0";
@@ -745,15 +749,21 @@ class Game {
 }
 async function boot() {
   try {
+    const status = document.getElementById("loading-status");
+    if (status) status.textContent = "Preparing graphics…";
     const game = new Game();
     await game.init();
+    document.documentElement.dataset.raceBoot = "ready";
+    window.dispatchEvent(new Event("race:boot-complete"));
     if (import.meta.env.DEV) (window as any).__RACE__ = game;
   } catch (error) {
     console.error(error);
+    document.documentElement.dataset.raceBoot = "failed";
+    window.dispatchEvent(new Event("race:boot-complete"));
     const loading = document.getElementById("loading");
     if (loading)
       loading.innerHTML =
-        '<section class="fatal"><h2>Let’s get you on track.</h2><p>RACE needs WebGL 2 and a modern browser. Enable hardware acceleration, close other GPU-heavy tabs, and reload.</p><button class="primary" onclick="location.reload()">TRY AGAIN ↗</button></section>';
+        '<section class="fatal"><h2>Let’s get you on track.</h2><p>RACE could not initialize. Check your connection and use a current browser with WebGL 2, WebAssembly, and hardware acceleration enabled.</p><button class="primary" onclick="location.reload()">TRY AGAIN ↗</button></section>';
   }
 }
 void boot();

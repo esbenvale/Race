@@ -10,7 +10,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "test:e2e": "node scripts/browser-check.mjs",
     "format": "prettier --write src tests scripts index.html vite.config.ts",
-    "test:production": "node scripts/production-smoke.mjs"
+    "test:production": "node scripts/production-smoke.mjs",
+    "test:pages": "node scripts/pages-smoke.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",

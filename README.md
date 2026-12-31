@@ -19,11 +19,22 @@ npm run preview     # Serve the production build on port 4173
 npm test            # Headless simulation, collision, AI and race tests
 npm run test:e2e    # Browser tests, with the dev server already running
 npm run test:production # Production smoke + touch-release check; both servers running
+npm run test:pages  # Built dist/ at /Race/, no Vite server; run build first
 ```
 
 `test:e2e` uses a Chromium binary distributed through npm, including its Linux runtime libraries. `CHROMIUM_PATH` overrides the browser, `GAME_URL` overrides the dev URL, and `SCREENSHOTS=1` captures screenshots under ignored `.artifacts/`. This suite uses a development-only telemetry hook; it is deliberately absent from production builds. Software WebGL in CI is substantially slower than native GPU rendering.
 
-Deploy `dist/` to any static host using HTTPS. The game uses relative asset paths and no backend. Set Vite’s `base` when deploying under a subdirectory. A production host should serve JS/WASM with compression and long-lived immutable asset caching. The largest vendor chunk contains Rapier’s embedded WASM (approximately 830 KB gzipped); Vite reports a size advisory, not a build failure.
+### GitHub Pages deployment
+
+The public game URL is **https://esbenvale.github.io/Race/**. The Vite base path is `/Race/`, so compiled JavaScript, CSS, and the favicon resolve beneath this project URL.
+
+In **Settings → Pages → Build and deployment**, the source must be **GitHub Actions**, not “Deploy from a branch.” `.github/workflows/pages.yml` builds and tests the game, verifies the production artifact under `/Race/`, uploads **only `dist/`**, and deploys it after a push/merge to `main`. Pull requests run the same build and Pages smoke checks but cannot deploy. The workflow can also be run manually on `main`.
+
+**Do not publish the repository root through the legacy Jekyll/branch publisher.** Its `index.html` references source TypeScript that the browser cannot run, and it has no compiled stylesheet; that produces an unstyled white page stuck at “Preparing your machine.” `npm run build` and publishing `dist/` are required.
+
+The HTML includes minimal loading/error styling and an independent startup guard. A failed module request produces a reload/error panel even if the main bundle never executes; stalled startup times out after 45 seconds. The game reports its physics and motorcycle initialization stages instead of silently waiting forever.
+
+For another static host, publish `dist/` using HTTPS and adjust Vite’s `base` for that host’s path (`/` at a domain root). There is no backend. A production host should serve JS/WASM with compression and long-lived immutable asset caching. The largest vendor chunk contains Rapier’s embedded WASM (approximately 830 KB gzipped); Vite reports a size advisory, not a build failure.
 
 ## Play
 
@@ -116,4 +127,4 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 
 The Chromium browser suite checks WebGL startup, High rendering, real customization, performance tuning, saved builds, race movement/opponents, pause/settings, results/replays, persistence after reload, landscape touch press/cancel/release and browser error capture. It is desktop/touch-emulated verification, not a replacement for physical Android device testing or human handling evaluation.
 
-GitHub Actions runs type checking, production compilation, simulation tests and dependency audit. The in-game Rider’s Guide includes the controls and basic cornering advice.
+GitHub Actions runs type checking, production compilation, simulation tests and dependency audit. The Pages workflow additionally tests the exact built files on a strict static server under `/Race/`, checks for missing JS/CSS, starts a race, pauses it, and exercises missing-module and startup-timeout error paths before deploying. The in-game Rider’s Guide includes the controls and basic cornering advice.
