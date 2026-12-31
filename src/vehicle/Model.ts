@@ -1,6 +1,6 @@
 import * as T from "three";
 import type { Build } from "../core/config";
-import { clamp, lerp } from "../core/math";
+import { clamp, lerp, damp } from "../core/math";
 import type { Motorcycle } from "../physics/Motorcycle";
 const UP = new T.Vector3(0, 1, 0);
 export function material(
@@ -59,22 +59,57 @@ function ellipsoid(
   m.castShadow = true;
   return m;
 }
-function loft(rings: number[][], mat: T.Material) {
+export function sculptedLoft(rings: number[][], mat: T.Material) {
   const vertices: number[] = [],
-    indices: number[] = [];
-  const N = 12;
-  for (const [z, y, w, h] of rings) {
+    indices: number[] = [],
+    N = 32;
+  const cubic = (a: number, b: number, c: number, d: number, t: number) =>
+    0.5 *
+    (2 * b +
+      (-a + c) * t +
+      (2 * a - 5 * b + 4 * c - d) * t * t +
+      (-a + 3 * b - 3 * c + d) * t * t * t);
+  const sections: number[][] = [];
+  for (let j = 0; j < rings.length - 1; j++)
+    for (let step = 0; step < 5; step++) {
+      sections.push(
+        rings[j].map((_, k) =>
+          cubic(
+            rings[Math.max(0, j - 1)][k],
+            rings[j][k],
+            rings[j + 1][k],
+            rings[Math.min(rings.length - 1, j + 2)][k],
+            step / 5,
+          ),
+        ),
+      );
+    }
+  sections.push(rings[rings.length - 1]);
+  for (const [z, y, w, h] of sections)
     for (let i = 0; i < N; i++) {
       const a = (i / N) * Math.PI * 2;
-      vertices.push(Math.cos(a) * w, y + Math.sin(a) * h, z);
+      vertices.push(
+        Math.cos(a) * Math.max(0.002, w) * (1 - 0.045 * Math.cos(a * 4)),
+        y + Math.sin(a) * Math.max(0.002, h),
+        z,
+      );
     }
-  }
-  for (let j = 0; j < rings.length - 1; j++)
+  for (let j = 0; j < sections.length - 1; j++)
     for (let i = 0; i < N; i++) {
       const a = j * N + i,
         b = j * N + ((i + 1) % N);
       indices.push(a, b, a + N, b, b + N, a + N);
     }
+  for (const end of [0, sections.length - 1]) {
+    const [z, y] = sections[end],
+      center = vertices.length / 3;
+    vertices.push(0, y, z);
+    for (let i = 0; i < N; i++) {
+      const a = end * N + i,
+        b = end * N + ((i + 1) % N);
+      indices.push(...(end === 0 ? [center, b, a] : [center, a, b]));
+    }
+  }
   const geo = new T.BufferGeometry();
   geo.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   geo.setIndex(indices);
@@ -83,6 +118,7 @@ function loft(rings: number[][], mat: T.Material) {
   mesh.castShadow = true;
   return mesh;
 }
+const loft = sculptedLoft;
 function numberTexture(number: number, bg: string) {
   const c = document.createElement("canvas");
   c.width = 256;
@@ -104,7 +140,21 @@ export class Rider {
   skeleton: T.Skeleton;
   parts: T.SkinnedMesh[] = [];
   phase = 0;
+  poseLean = 0;
+  poseBrake = 0;
+  poseSpeed = 0;
+  poseShift = 0;
+  parents = [-1, 0, 1, 2, 3, 0, 5, 6, 1, 8, 9, 0, 11, 12, 1, 1, 1, 1];
+  boneTargets = Array.from({ length: 18 }, () => new T.Matrix4());
+  private inverseParent = new T.Matrix4();
+  private orientation = new T.Quaternion();
+  private direction = new T.Vector3();
+  private unitScale = new T.Vector3(1, 1, 1);
+  private identityMatrix = new T.Matrix4();
+  private poseEuler = new T.Euler();
+  private parentOrientation = new T.Quaternion();
   constructor(public build: Build) {
+    this.phase = build.number * 0.137;
     const suit = material(build.suitColor, 0.08, 0.64),
       accent = material(build.accent, 0.12, 0.5),
       dark = material(0x11181b, 0.08, 0.65),
@@ -115,6 +165,11 @@ export class Rider {
       this.bones.push(b);
       this.group.add(b);
     }
+    // Hip → spine → shoulders/head and hip → legs. Poses below are solved in
+    // model space then converted into parent-local bone transforms.
+    this.parents.forEach((parent, i) => {
+      if (parent >= 0) this.bones[parent].add(this.bones[i]);
+    });
     this.skeleton = new T.Skeleton(this.bones);
     this.skeleton.calculateInverses();
     const piece = (geo: T.BufferGeometry, mat: T.Material, index: number) => {
@@ -156,8 +211,21 @@ export class Rider {
     for (let side = 0; side < 2; side++) {
       const k = 2 + side * 6;
       const seg = (index: number, len: number, r: number, mat: T.Material) => {
-        const geo = new T.CapsuleGeometry(r, len - r * 2, 5, 10);
-        geo.translate(0, len / 2, 0);
+        len *=
+          build.rider === "Tall" ? 1.08 : build.rider === "Compact" ? 0.94 : 1;
+        const geo = new T.CylinderGeometry(r * 0.76, r, len, 12, 6);
+        const pos = geo.attributes.position;
+        for (let v = 0; v < pos.count; v++) {
+          const t = pos.getY(v) / len + 0.5,
+            muscle = 1 + Math.sin(t * Math.PI) * 0.16;
+          pos.setXYZ(
+            v,
+            pos.getX(v) * muscle,
+            pos.getY(v) + len / 2,
+            pos.getZ(v) * muscle,
+          );
+        }
+        geo.computeVertexNormals();
         piece(geo, mat, index);
       };
       seg(k, 0.29, 0.07, suit);
@@ -226,12 +294,37 @@ export class Rider {
     this.pose(0, 0, 0, 0, 0);
   }
   bone(i: number, a: T.Vector3, b?: T.Vector3) {
-    this.bones[i].position.copy(a);
+    this.orientation.identity();
     if (b)
-      this.bones[i].quaternion.setFromUnitVectors(
+      this.orientation.setFromUnitVectors(
         UP,
-        b.clone().sub(a).normalize(),
+        this.direction.copy(b).sub(a).normalize(),
       );
+    const target = this.boneTargets[i].compose(
+        a,
+        this.orientation,
+        this.unitScale,
+      ),
+      parent = this.parents[i];
+    this.inverseParent
+      .copy(parent >= 0 ? this.boneTargets[parent] : this.identityMatrix)
+      .invert()
+      .multiply(target)
+      .decompose(
+        this.bones[i].position,
+        this.bones[i].quaternion,
+        this.bones[i].scale,
+      );
+  }
+  orientBone(i: number, x: number, y: number, z: number) {
+    this.orientation.setFromEuler(this.poseEuler.set(x, y, z));
+    const parent = this.parents[i];
+    if (parent >= 0) {
+      const parentRotation = this.parentOrientation
+        .setFromRotationMatrix(this.boneTargets[parent])
+        .invert();
+      this.bones[i].quaternion.copy(parentRotation).multiply(this.orientation);
+    } else this.bones[i].quaternion.copy(this.orientation);
   }
   ik(
     start: T.Vector3,
@@ -261,7 +354,16 @@ export class Rider {
     speed: number,
     shift: number,
     crash = 0,
+    dt = 1 / 60,
+    frontTravel = 0,
   ) {
+    this.poseShift = damp(this.poseShift, shift > 0 ? 1 : 0, 18, dt);
+    this.poseLean = damp(this.poseLean, lean, 12, dt);
+    this.poseBrake = damp(this.poseBrake, brake, 10, dt);
+    this.poseSpeed = damp(this.poseSpeed, speed, 7, dt);
+    lean = this.poseLean;
+    brake = this.poseBrake;
+    speed = this.poseSpeed;
     const scale =
       this.build.rider === "Tall"
         ? 1.08
@@ -270,10 +372,10 @@ export class Rider {
           : 1;
     const shiftX = -lean * 0.11,
       tuck = clamp(speed / 65, 0, 1),
-      hip = new T.Vector3(shiftX, 1.0, -0.35),
+      hip = new T.Vector3(shiftX, 1.0 + (scale - 1) * 0.1, -0.35),
       shoulder = new T.Vector3(
         shiftX * 0.8,
-        1.38 - tuck * 0.13 + brake * 0.055,
+        1.38 - tuck * 0.13 + brake * 0.055 + (scale - 1) * 0.35,
         0.04 + tuck * 0.14,
       ),
       neck = shoulder.clone().add(new T.Vector3(0, 0.11, 0.07));
@@ -285,21 +387,23 @@ export class Rider {
     this.bone(0, hip);
     this.bone(1, hip, shoulder);
     this.bone(14, neck);
-    this.bones[14].rotation.set(
+    this.orientBone(
+      14,
       -0.18 + tuck * 0.25,
       Math.sin(this.phase * 0.8) * 0.025 - lean * 0.2,
       lean * 0.1,
     );
-    this.phase += 0.016;
+    this.phase += dt;
     for (let side = 0; side < 2; side++) {
       const sign = side === 0 ? -1 : 1,
         k = 2 + side * 6;
       const sh = shoulder.clone().add(new T.Vector3(sign * 0.205, 0, 0));
       const hand = new T.Vector3(
-        sign * 0.3 * Math.cos(steer) + 0.56 * Math.sin(steer),
-        1.12,
-        0.48 - sign * 0.3 * Math.sin(steer),
+        sign * 0.3 * Math.cos(steer) + 0.48 * Math.sin(steer),
+        1.12 + frontTravel,
+        0.48 * Math.cos(steer) - sign * 0.3 * Math.sin(steer),
       );
+      if (crash > 0) hand.copy(sh).add(new T.Vector3(sign * 0.22, -0.07, -0.3));
       const elbow = this.ik(
         sh,
         hand,
@@ -313,9 +417,11 @@ export class Rider {
       const hipSide = hip.clone().add(new T.Vector3(sign * 0.13, -0.03, 0));
       const foot = new T.Vector3(
         sign * 0.24,
-        0.53 + (side === 0 && shift > 0 ? 0.06 : 0),
+        0.53 + (side === 0 ? this.poseShift * 0.06 : 0),
         -0.24,
       );
+      if (crash > 0)
+        foot.copy(hipSide).add(new T.Vector3(sign * 0.15, -0.25, -0.42));
       const knee = this.ik(
         hipSide,
         foot,
@@ -326,7 +432,7 @@ export class Rider {
       this.bone(k + 3, hipSide, knee);
       this.bone(k + 4, knee, foot);
       this.bone(k + 5, foot);
-      this.bones[k + 5].rotation.x = -0.3;
+      this.orientBone(k + 5, -0.3, 0, 0);
     }
   }
 }
@@ -792,7 +898,7 @@ export class BikeModel {
       }
     });
   }
-  animate(b: Motorcycle, alpha: number, inputBrake = 0) {
+  animate(b: Motorcycle, alpha: number, inputBrake = 0, dt = 1 / 60) {
     const p = b.previous;
     this.root.position.set(
       lerp(p.x, b.x, alpha),
@@ -807,9 +913,11 @@ export class BikeModel {
       b.recoveryLean * (b.recoveryTime / 0.65) ** 2;
     this.leanGroup.rotation.x = -lerp(p.pitch, b.pitch, alpha);
     this.front.rotation.y = b.steering;
+    this.front.position.y = 0.04 - b.frontCompression;
+    this.swingarm.rotation.x = (b.rearCompression - 0.04) * 1.1;
     this.frontWheel.rotation.x = b.wheelSpin;
     this.rearWheel.rotation.x = b.wheelSpin;
-    this.frontWheel.position.y = 0.37 - b.frontCompression;
+    this.frontWheel.position.y = 0.33;
     this.rearWheel.position.y = 0.37 - b.rearCompression;
     this.rider.pose(
       b.lean,
@@ -818,6 +926,8 @@ export class BikeModel {
       b.speed,
       b.shiftTime,
       b.crashed ? b.crashTime : 0,
+      dt,
+      this.front.position.y,
     );
   }
   dispose() {
