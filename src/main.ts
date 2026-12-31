@@ -1,0 +1,759 @@
+import "./style.css";
+import * as T from "three";
+import {
+  loadSave,
+  persist,
+  DEFAULT_BUILD,
+  cleanBuild,
+  type Build,
+  type Mode,
+} from "./core/config";
+import { clamp } from "./core/math";
+import { Track, TRACKS } from "./world/Track";
+import {
+  createGarage,
+  createTrackEnvironment,
+  disposeGroup,
+} from "./world/Environment";
+import { BikeModel } from "./vehicle/Model";
+import { Motorcycle, NO_INPUT, type Controls } from "./physics/Motorcycle";
+import { CollisionWorld } from "./physics/CollisionWorld";
+import { Graphics } from "./systems/Renderer";
+import { Input } from "./systems/Input";
+import { RaceAudio } from "./systems/Audio";
+import { RacerAI } from "./systems/AI";
+import { LapTracker, rankEntries, type RaceEntry } from "./systems/Race";
+import { Effects } from "./systems/Effects";
+import { Replay } from "./systems/Replay";
+import { UI, icon, type Screen } from "./ui/UI";
+class Game {
+  save = loadSave();
+  ui = new UI();
+  graphics: Graphics;
+  input = new Input();
+  audio = new RaceAudio();
+  collision = new CollisionWorld();
+  garage = createGarage();
+  preview!: BikeModel;
+  environment: T.Group | null = null;
+  track = new Track(TRACKS[0]);
+  trackIndex = 0;
+  mode: Mode = "Quick Race";
+  bikes: Motorcycle[] = [];
+  models: BikeModel[] = [];
+  ais: RacerAI[] = [];
+  entries: RaceEntry[] = [];
+  effects = new Effects();
+  time = 0;
+  countdown = 3;
+  accumulator = 0;
+  lastTime = 0;
+  hudTimer = 0;
+  control: Controls = { ...NO_INPUT };
+  running = false;
+  returnScreen: Screen = "home";
+  championship = false;
+  round = 1;
+  scores = new Map<string, number>();
+  lastResult: any;
+  comparison = false;
+  buildTimer = 0;
+  replay!: Replay;
+  replaying = false;
+  replayTime = 0;
+  disposed = false;
+  garagePointer = new Map<number, { x: number; y: number }>();
+  pinchDistance = 0;
+  buildBusy = false;
+  constructor() {
+    this.graphics = new Graphics(
+      document.querySelector<HTMLCanvasElement>("#scene")!,
+    );
+    this.graphics.setQuality(this.save.quality);
+    this.audio.volume = this.save.volume;
+    this.graphics.scene.add(this.garage, this.effects.points);
+    this.ui.onAction = (a, v) => void this.action(a, v);
+    this.ui.onBuild = (k, v) => this.changeBuild(k, v);
+    this.input.onAction = (a) => void this.action(a);
+    this.bindOrbit();
+    window.addEventListener("blur", () => {
+      if (this.running && !this.replaying) this.pause();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && this.running) this.pause();
+    });
+    window.addEventListener("pagehide", () => persist(this.save));
+  }
+  async init() {
+    await this.collision.init();
+    this.rebuildPreview();
+    this.show("home");
+    document.getElementById("loading")!.style.opacity = "0";
+    setTimeout(() => document.getElementById("loading")?.remove(), 450);
+    requestAnimationFrame((t) => this.frame(t));
+  }
+  saveProfile() {
+    if (!persist(this.save))
+      this.ui.toast(
+        "Storage is unavailable. Changes will last for this session only.",
+      );
+  }
+  rebuildPreview() {
+    if (this.preview) {
+      this.graphics.scene.remove(this.preview.root);
+      this.preview.dispose();
+    }
+    this.preview = new BikeModel(
+      this.comparison ? DEFAULT_BUILD : this.save.current,
+    );
+    this.graphics.scene.add(this.preview.root);
+    this.preview.root.visible = !this.environment?.visible;
+  }
+  show(screen: Screen) {
+    const garage =
+      ["home", "garage", "select", "help", "settings"].includes(screen) &&
+      !this.environment?.visible;
+    this.garage.visible = garage;
+    this.preview.root.visible = garage;
+    this.graphics.camera.up.set(0, 1, 0);
+    if (garage) this.graphics.garage();
+    this.ui.render(screen, this.save, this.trackIndex, this.mode);
+    if (screen === "racing") this.input.bindTouch(this.ui.root);
+  }
+  async action(action: string, value?: any) {
+    if (action === "camera") {
+      if (!this.running) return;
+      this.graphics.cameraMode = (this.graphics.cameraMode + 1) % 3;
+      this.ui.toast(
+        ["CHASE CAMERA", "CLOSE CHASE", "RIDER CAMERA"][
+          this.graphics.cameraMode
+        ],
+      );
+      return;
+    }
+    if (action === "pause") {
+      if (this.replaying) {
+        await this.action("end-replay");
+        return;
+      }
+      if (this.running) this.pause();
+      else if (this.ui.screen === "pause") this.resume();
+      return;
+    }
+    if (action === "resume") {
+      this.resume();
+      return;
+    }
+    if (action === "shift-up") {
+      this.input.shift = 1;
+      return;
+    }
+    if (action === "shift-down") {
+      this.input.shift = -1;
+      return;
+    }
+    if (action === "reset") {
+      if (this.running && !this.replaying) {
+        this.recover(0, true);
+        this.ui.toast("Back on track · current lap invalidated");
+      }
+      return;
+    }
+    if (action === "home" || action === "garage" || action === "select") {
+      this.leaveRace();
+      this.show(action);
+      return;
+    }
+    if (action === "track") {
+      this.trackIndex = Number(value);
+      this.show("select");
+      return;
+    }
+    if (action === "mode") {
+      this.mode = value;
+      this.show("select");
+      return;
+    }
+    if (action === "start") {
+      this.championship = this.mode === "Championship";
+      this.round = 1;
+      this.scores.clear();
+      await this.startRace();
+      return;
+    }
+    if (action === "next-round") {
+      this.round++;
+      this.trackIndex = (this.trackIndex + 1) % TRACKS.length;
+      await this.startRace();
+      return;
+    }
+    if (action === "restart") {
+      if (this.championship) {
+        this.round = 1;
+        this.scores.clear();
+      }
+      await this.startRace();
+      return;
+    }
+    if (action === "quit") {
+      this.leaveRace();
+      this.show("garage");
+      return;
+    }
+    if (action === "settings" || action === "help") {
+      this.returnScreen = this.ui.screen;
+      if (this.running) this.pause();
+      this.show(action);
+      return;
+    }
+    if (action === "close-overlay") {
+      this.show(
+        this.returnScreen === "racing"
+          ? "pause"
+          : this.returnScreen === "settings" || this.returnScreen === "help"
+            ? "home"
+            : this.returnScreen,
+      );
+      return;
+    }
+    if (action === "setting") {
+      const k = value.key as "quality" | "volume" | "manual";
+      (this.save as any)[k] = value.value;
+      if (k === "quality") this.graphics.setQuality(value.value);
+      if (k === "volume") this.audio.volume = value.value;
+      this.saveProfile();
+      return;
+    }
+    if (action === "fullscreen") {
+      try {
+        if (!document.fullscreenElement)
+          await document.documentElement.requestFullscreen();
+        else await document.exitFullscreen();
+      } catch {
+        this.ui.toast("Fullscreen is not supported in this browser.");
+      }
+      return;
+    }
+    if (action === "category") {
+      this.ui.category = value;
+      this.show("garage");
+      return;
+    }
+    if (action === "compare") {
+      this.comparison = !this.comparison;
+      this.rebuildPreview();
+      this.ui.updateSpecs(this.comparison ? DEFAULT_BUILD : this.save.current);
+      this.ui.toast(
+        this.comparison
+          ? "Showing stock specification · tap Compare to return"
+          : "Showing your custom build",
+      );
+      return;
+    }
+    if (action === "factory") {
+      this.save.current = { ...DEFAULT_BUILD };
+      this.comparison = false;
+      this.rebuildPreview();
+      this.saveProfile();
+      this.show("garage");
+      this.ui.toast("Factory configuration restored");
+      return;
+    }
+    if (action === "save-build") {
+      this.comparison = false;
+      const copy = { ...this.save.current },
+        existing = this.save.builds.findIndex((b) => b.name === copy.name);
+      if (existing >= 0) this.save.builds[existing] = copy;
+      else if (this.save.builds.length < 12) this.save.builds.push(copy);
+      else {
+        this.ui.toast("Garage full. Remove a saved build first.");
+        return;
+      }
+      this.saveProfile();
+      this.ui.toast(`${copy.name} saved to your garage`);
+      if (this.ui.category === "Builds") this.show("garage");
+      return;
+    }
+    if (action === "load-build") {
+      this.save.current = { ...this.save.builds[Number(value)] };
+      this.comparison = false;
+      this.rebuildPreview();
+      this.saveProfile();
+      this.show("garage");
+      this.ui.toast("Build loaded");
+      return;
+    }
+    if (action === "delete-build") {
+      this.save.builds.splice(Number(value), 1);
+      this.saveProfile();
+      this.show("garage");
+      return;
+    }
+    if (action === "finish-session") {
+      this.finishRace();
+      return;
+    }
+    if (action === "replay") {
+      if (!this.replay?.count) {
+        this.ui.toast("No replay recorded yet.");
+        return;
+      }
+      this.replaying = true;
+      this.replayTime = 0;
+      this.running = true;
+      this.input.clear();
+      this.ui.root.innerHTML = `<div class="race-top"><div class="race-brand">RACE<span>®</span></div><div class="race-meta"><span class="micro">CINEMATIC REPLAY</span><span>${TRACKS[this.trackIndex].name.toUpperCase()} · 20 HZ TELEMETRY</span></div><button class="secondary" data-action="end-replay">BACK TO RESULTS ${icon("close", 15)}</button></div>`;
+      return;
+    }
+    if (action === "end-replay") {
+      this.replaying = false;
+      this.running = false;
+      this.ui.render(
+        "results",
+        this.save,
+        this.trackIndex,
+        this.mode,
+        this.lastResult,
+      );
+      return;
+    }
+  }
+  changeBuild(key: keyof Build, value: any) {
+    this.comparison = false;
+    this.save.current = cleanBuild({ ...this.save.current, [key]: value });
+    this.saveProfile();
+    this.ui.updateSpecs(this.save.current);
+    clearTimeout(this.buildTimer);
+    this.buildTimer = window.setTimeout(
+      () => this.rebuildPreview(),
+      key === "paint" ? 35 : 70,
+    );
+  }
+  pause() {
+    if (!this.running) return;
+    this.running = false;
+    this.input.clear();
+    this.show("pause");
+    const modal = this.ui.root.querySelector(".pause-modal");
+    if (this.mode === "Practice" || this.mode === "Free Ride")
+      modal?.insertAdjacentHTML(
+        "beforeend",
+        '<button class="text-button wide" data-action="finish-session">FINISH SESSION →</button>',
+      );
+  }
+  resume() {
+    if (!this.bikes.length) return;
+    this.show("racing");
+    this.running = true;
+    this.accumulator = 0;
+    this.input.clear();
+    void this.audio.unlock();
+  }
+  leaveRace() {
+    this.running = false;
+    this.replaying = false;
+    this.input.clear();
+    if (this.environment) this.environment.visible = false;
+    this.models.forEach((m) => (m.root.visible = false));
+    this.effects.clear();
+    this.preview.root.visible = true;
+    this.garage.visible = true;
+    this.graphics.garage();
+    if (this.comparison) {
+      this.comparison = false;
+      this.rebuildPreview();
+    }
+  }
+  async startRace() {
+    if (this.buildBusy) return;
+    this.buildBusy = true;
+    this.running = false;
+    this.ui.toast("Preparing the grid…");
+    try {
+      await this.audio.unlock();
+      try {
+        if (
+          matchMedia("(pointer:coarse)").matches &&
+          document.fullscreenElement &&
+          "lock" in screen.orientation
+        )
+          await (screen.orientation as any).lock("landscape");
+      } catch {
+        /* Orientation lock is optional on browsers without support. */
+      }
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      this.models.forEach((m) => {
+        this.graphics.scene.remove(m.root);
+        m.dispose();
+      });
+      this.models = [];
+      this.bikes = [];
+      this.ais = [];
+      this.entries = [];
+      if (this.environment) {
+        this.graphics.scene.remove(this.environment);
+        disposeGroup(this.environment);
+      }
+      this.track = new Track(TRACKS[this.trackIndex]);
+      this.environment = createTrackEnvironment(this.track);
+      this.graphics.scene.add(this.environment);
+      this.environment.visible = true;
+      this.garage.visible = false;
+      this.preview.root.visible = false;
+      const rivals =
+        this.mode === "Quick Race" || this.mode === "Championship" ? 4 : 0;
+      const names = ["YOU", "M. Costa", "A. Tanaka", "L. Rossi", "S. Weber"];
+      const colors = ["", "#e68666", "#e8e4d3", "#8caadb", "#cfd099"];
+      for (let i = 0; i <= rivals; i++) {
+        const build: Build =
+          i === 0
+            ? { ...this.save.current }
+            : {
+                ...DEFAULT_BUILD,
+                paint: colors[i],
+                accent: colors[i],
+                number: 11 + i * 7,
+                engine: i % 2,
+                bike: i === 4 ? "Supersport" : "Superbike",
+                livery: "Factory",
+              };
+        const bike = new Motorcycle(build),
+          t = (1 - (10 + i * 5) / this.track.length) % 1,
+          p = this.track.at(t),
+          side = (i % 2 === 0 ? 1 : -1) * 2.4;
+        bike.reset(
+          p.position.x + p.normal.x * side,
+          p.position.y,
+          p.position.z + p.normal.z * side,
+          Math.atan2(p.tangent.x, p.tangent.z),
+        );
+        this.bikes.push(bike);
+        const model = new BikeModel(build);
+        this.models.push(model);
+        this.graphics.scene.add(model.root);
+        this.entries.push({
+          name: names[i],
+          player: i === 0,
+          t,
+          tracker: new LapTracker(
+            t,
+            this.mode === "Practice" || this.mode === "Free Ride" ? 999 : 3,
+          ),
+        });
+        if (i > 0)
+          this.ais.push(
+            new RacerAI(bike, 0.88 - i * 0.024, 0.8 - i * 0.05, names[i]),
+          );
+      }
+      this.collision.setup(this.track, this.bikes);
+      this.graphics.race(this.track.info.sky, this.track.info.id === "metro");
+      this.time = 0;
+      this.countdown = 3;
+      this.accumulator = 0;
+      this.control = { ...NO_INPUT };
+      this.input.clear();
+      this.effects.clear();
+      this.replay = new Replay(this.bikes.length);
+      this.replaying = false;
+      this.hudTimer = 1;
+      this.show("racing");
+      this.running = true;
+      this.graphics.cinemaTime = 0;
+      this.ui.toast(
+        matchMedia("(pointer:coarse)").matches
+          ? "Hold throttle to launch · steer smoothly"
+          : "W / ↑ throttle · A D / ← → lean · C camera",
+      );
+    } catch (error) {
+      console.error(error);
+      this.leaveRace();
+      this.show("home");
+      this.ui.toast(
+        "Could not start the session. Please reload and try again.",
+      );
+    } finally {
+      this.buildBusy = false;
+    }
+  }
+  recover(index: number, manual = false) {
+    const b = this.bikes[index],
+      p = this.track.nearest(b.x, b.z);
+    const fallenLean = b.lean;
+    const speed = manual ? 0 : Math.min(b.speed, 7),
+      completed = this.entries[index].tracker.completed;
+    b.reset(
+      p.position.x,
+      p.position.y,
+      p.position.z,
+      Math.atan2(p.tangent.x, p.tangent.z),
+    );
+    b.speed = speed;
+    b.recoveryTime = 0.65;
+    b.recoveryLean = fallenLean;
+    const entry = this.entries[index];
+    entry.t = p.t;
+    entry.tracker.lastT = p.t;
+    entry.tracker.validLap = false;
+    entry.tracker.completed = completed;
+    // Resume at the first checkpoint after recovery; the invalid lap cannot count.
+    entry.tracker.next = (Math.floor(p.t * 16) + 1) % 16;
+    const body = this.collision.bodies.get(b);
+    body?.setTranslation({ x: b.x, y: b.y + 0.7, z: b.z }, true);
+    body?.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  }
+  fixedStep(dt: number) {
+    if (this.countdown > 0) {
+      const prev = Math.ceil(this.countdown);
+      this.countdown -= dt;
+      if (Math.ceil(this.countdown) !== prev)
+        this.audio.tick(this.countdown > 0 ? 650 : 1100, 0.12, 0.18);
+      for (const b of this.bikes) b.snapshot();
+      return;
+    }
+    this.countdown -= dt;
+    this.time += dt;
+    const progress = this.entries.map((e) => e.tracker.progress(e.t));
+    for (let i = 0; i < this.bikes.length; i++) {
+      const b = this.bikes[i],
+        road = this.track.nearest(b.x, b.z);
+      const controls =
+        i === 0
+          ? this.control
+          : this.ais[i - 1].drive(
+              dt,
+              this.track,
+              this.bikes,
+              progress[0],
+              progress[i],
+            );
+      b.step(
+        dt,
+        controls,
+        road,
+        this.track.info.width,
+        i === 0 && this.save.manual,
+      );
+      if (i === 0) this.control.shift = 0;
+      if (
+        (b.crashed && b.crashTime > 2.5) ||
+        (i > 0 && this.ais[i - 1].stuck > 5)
+      ) {
+        this.recover(i);
+        if (i > 0) this.ais[i - 1].stuck = 0;
+      }
+    }
+    this.collision.step(dt);
+    for (let i = 0; i < this.bikes.length; i++) {
+      const b = this.bikes[i],
+        entry = this.entries[i],
+        road = this.track.nearest(b.x, b.z);
+      b.y = this.track.groundAt(road);
+      entry.t = road.t;
+      const previousBest = entry.tracker.best;
+      entry.tracker.update(
+        road.t,
+        road.distance,
+        this.track.info.width,
+        this.time,
+      );
+      if (i === 0 && entry.tracker.best < previousBest) {
+        const id = this.track.info.id;
+        if (entry.tracker.best < (this.save.bests[id] ?? Infinity)) {
+          this.save.bests[id] = entry.tracker.best;
+          this.saveProfile();
+          this.ui.toast("PERSONAL BEST · A new benchmark.");
+        }
+      }
+    }
+    this.replay.record(dt, this.bikes);
+    if (this.entries[0].tracker.finished) this.finishRace();
+  }
+  finishRace() {
+    this.running = false;
+    this.input.clear();
+    const ranked = rankEntries(this.entries),
+      position = ranked.findIndex((e) => e.player) + 1;
+    const rows = ranked.map((e, i) => {
+      const points = [25, 20, 16, 13, 11][i] || 0;
+      if (this.championship)
+        this.scores.set(e.name, (this.scores.get(e.name) || 0) + points);
+      return {
+        name: e.name,
+        player: e.player,
+        time: e.tracker.finished ? e.tracker.finishTime : Infinity,
+        status: e.tracker.finished
+          ? undefined
+          : e.player
+            ? "SESSION ENDED"
+            : "ON TRACK",
+        points: this.championship ? this.scores.get(e.name) : undefined,
+      };
+    });
+    if (this.championship)
+      rows.sort((a, b) => (b.points || 0) - (a.points || 0));
+    this.lastResult = {
+      position,
+      best: this.entries[0].tracker.best,
+      time: this.time,
+      rows,
+      championship: this.championship,
+      round: this.round,
+      invalid: !Number.isFinite(this.entries[0].tracker.best),
+    };
+    this.ui.render(
+      "results",
+      this.save,
+      this.trackIndex,
+      this.mode,
+      this.lastResult,
+    );
+  }
+  frame(now: number) {
+    if (this.disposed) return;
+    const rawDt = Math.max(0.001, (now - (this.lastTime || now)) / 1000);
+    const dt = Math.min(0.08, rawDt);
+    this.lastTime = now;
+    try {
+      const worldActive = !!this.environment?.visible;
+      if (!this.running && this.ui.screen === "pause") this.input.sample(dt);
+      if (this.running && this.replaying) {
+        this.replayTime += dt;
+        if (this.replayTime > this.replay.count / 20) this.replayTime = 0;
+        this.replay.apply(this.replayTime, this.bikes);
+        this.models.forEach((m, i) => m.animate(this.bikes[i], 1));
+        this.graphics.raceCamera(this.bikes[0], dt, true);
+      } else if (this.running) {
+        this.control = this.input.sample(dt);
+        this.accumulator += dt;
+        let steps = 0;
+        while (this.accumulator >= 1 / 120 && steps++ < 10 && this.running) {
+          this.fixedStep(1 / 120);
+          this.accumulator -= 1 / 120;
+        }
+        const alpha = clamp(this.accumulator / (1 / 120), 0, 1);
+        this.models.forEach((m, i) => {
+          m.animate(this.bikes[i], alpha, i === 0 ? this.control.brake : 0);
+          m.rider.group.visible = !(i === 0 && this.graphics.cameraMode === 2);
+        });
+        this.graphics.raceCamera(this.bikes[0], dt);
+        const road = this.track.nearest(this.bikes[0].x, this.bikes[0].z);
+        this.effects.update(
+          dt,
+          this.bikes[0],
+          Math.abs(road.distance) > this.track.info.width / 2,
+        );
+        this.hudTimer += dt;
+        if (this.hudTimer > 0.06 && this.running) {
+          this.hudTimer = 0;
+          const ranked = rankEntries(this.entries),
+            e = this.entries[0];
+          this.ui.hud(
+            {
+              bike: this.bikes[0],
+              time: this.time,
+              lapTime: e.tracker.started ? this.time - e.tracker.lapStart : 0,
+              lap: e.tracker.currentLap,
+              laps: e.tracker.laps,
+              position: ranked.findIndex((e) => e.player) + 1,
+              entries: ranked,
+              countdown: this.countdown,
+              track: this.track,
+              fps: this.graphics.fps,
+              manual: this.save.manual,
+              mode: this.mode,
+            },
+            this.control.throttle,
+            this.control.brake,
+          );
+        }
+      } else if (worldActive && this.bikes.length) {
+        this.graphics.raceCamera(
+          this.bikes[0],
+          dt,
+          this.ui.screen === "results",
+        );
+      }
+      if (!worldActive) {
+        this.graphics.garageCamera(dt, this.ui.screen !== "garage");
+        this.preview.rider.pose(Math.sin(now * 0.0003) * 0.025, 0, 0, 0, 0);
+      }
+      this.audio.update(
+        this.bikes[0] || null,
+        this.control.throttle,
+        this.running,
+      );
+      this.graphics.draw(rawDt);
+    } catch (error) {
+      console.error("Frame failed", error);
+      this.running = false;
+      this.ui.toast("Simulation interrupted. Return to the garage or reload.");
+    }
+    requestAnimationFrame((t) => this.frame(t));
+  }
+  bindOrbit() {
+    const canvas = this.graphics.renderer.domElement;
+    canvas.addEventListener("pointerdown", (e) => {
+      if (this.environment?.visible) return;
+      canvas.setPointerCapture(e.pointerId);
+      this.garagePointer.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!this.garagePointer.has(e.pointerId)) return;
+      const old = this.garagePointer.get(e.pointerId)!;
+      const dx = e.clientX - old.x,
+        dy = e.clientY - old.y;
+      this.garagePointer.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.garagePointer.size === 2) {
+        const [a, b] = [...this.garagePointer.values()],
+          d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (this.pinchDistance)
+          this.graphics.garageZoom = clamp(
+            this.graphics.garageZoom + (this.pinchDistance - d) * 0.015,
+            2.7,
+            8,
+          );
+        this.pinchDistance = d;
+      } else {
+        this.graphics.garageYaw -= dx * 0.008;
+        this.graphics.garagePitch = clamp(
+          this.graphics.garagePitch + dy * 0.003,
+          0.03,
+          0.7,
+        );
+      }
+    });
+    const release = (e: PointerEvent) => {
+      this.garagePointer.delete(e.pointerId);
+      this.pinchDistance = 0;
+    };
+    canvas.addEventListener("pointerup", release);
+    canvas.addEventListener("pointercancel", release);
+    canvas.addEventListener(
+      "wheel",
+      (e) => {
+        if (this.environment?.visible) return;
+        e.preventDefault();
+        this.graphics.garageZoom = clamp(
+          this.graphics.garageZoom + e.deltaY * 0.004,
+          2.7,
+          8,
+        );
+      },
+      { passive: false },
+    );
+  }
+}
+async function boot() {
+  try {
+    const game = new Game();
+    await game.init();
+    if (import.meta.env.DEV) (window as any).__RACE__ = game;
+  } catch (error) {
+    console.error(error);
+    const loading = document.getElementById("loading");
+    if (loading)
+      loading.innerHTML =
+        '<section class="fatal"><h2>Let’s get you on track.</h2><p>RACE needs WebGL 2 and a modern browser. Enable hardware acceleration, close other GPU-heavy tabs, and reload.</p><button class="primary" onclick="location.reload()">TRY AGAIN ↗</button></section>';
+  }
+}
+void boot();

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1"
+    />
+    <meta name="theme-color" content="#111814" />
+    <meta
+      name="description"
+      content="RACE — a motorcycle racing experience. Find your line on five original circuits, tune your machine, and chase the perfect lap."
+    />
+    <title>RACE — Find your limit.</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene" aria-label="3D motorcycle racing game"></canvas>
+      <div id="ui"></div>
+      <div id="toast" role="status"></div>
+      <div id="loading">
+        <span class="wordmark">RACE<span>®</span></span>
+        <div class="loader-line"></div>
+        <p>Preparing your machine</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

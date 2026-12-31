@@ -1,0 +1,377 @@
+import {
+  type Build,
+  type Mode,
+  type SavedData,
+  DEFAULT_BUILD,
+  getSpec,
+} from "../core/config";
+import { TRACKS, type Track } from "../world/Track";
+import { formatTime, clamp } from "../core/math";
+import { MODE_DESCRIPTIONS, type RaceEntry } from "../systems/Race";
+import type { Motorcycle } from "../physics/Motorcycle";
+export type Screen =
+  | "home"
+  | "select"
+  | "garage"
+  | "racing"
+  | "pause"
+  | "results"
+  | "settings"
+  | "help";
+export const icon = (name: string, size = 20) => {
+  const paths: Record<string, string> = {
+    arrow: "M4 12h16m-6-6 6 6-6 6",
+    up: "m6 18 12-12M6 6h12v12",
+    chevron: "m9 5 7 7-7 7",
+    back: "M20 12H4m6-6-6 6 6 6",
+    gear: "m9 3 1-1h4l1 3 3 1 3 3-1 3 1 3-3 3-3 1-1 3h-4l-1-3-3-1-3-3 1-3-1-3 3-3 3-1Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+    sound: "m4 9 4 0 5-4v14l-5-4H4z M16 8q6 4 0 8 M19 5q9 7 0 14",
+    pause: "M8 5v14M16 5v14",
+    camera: "M3 7h5l2-3h4l2 3h5v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+    reset: "M4 11a8 8 0 1 1 2 7 M4 4v7h7",
+    flag: "M5 21V3m0 0h14l-2 4 2 4H5",
+    check: "m5 12 4 4L19 6",
+    close: "m6 6 12 12M6 18 18 6",
+    helmet: "M4 15v-3a8 8 0 0 1 16 0v6H9l-5-3Z M12 8h8v6h-8z",
+    bike: "M9 16a4 4 0 1 1-8 0 4 4 0 0 1 8 0m14 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M5 16l5-9h5l4 9M8 4h4m2 0h3l2 4M8 12h8",
+    fullscreen: "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6",
+    trophy:
+      "M8 3h8v7a4 4 0 0 1-8 0z M8 5H4v3q0 4 4 4m8-7h4v3q0 4-4 4M12 14v6M7 21h10",
+  };
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name] || paths.arrow}"/></svg>`;
+};
+const esc = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ]!,
+  );
+export function trackSVG(index: number, cls = "") {
+  const p = TRACKS[index].points;
+  const xs = p.map((v) => v[0]),
+    zs = p.map((v) => v[1]),
+    minX = Math.min(...xs),
+    minZ = Math.min(...zs),
+    w = Math.max(...xs) - minX,
+    h = Math.max(...zs) - minZ;
+  const pts = p
+    .map(
+      ([x, z]) =>
+        `${22 + ((x - minX) / Math.max(w, h)) * 156},${178 - ((z - minZ) / Math.max(w, h)) * 156}`,
+    )
+    .join(" ");
+  return `<svg class="track-map ${cls}" viewBox="0 0 200 200" aria-hidden="true"><defs><pattern id="grid${index}${cls}" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0v20" stroke="currentColor" stroke-width=".3" fill="none" opacity=".15"/></pattern></defs><rect width="200" height="200" fill="url(#grid${index}${cls})"/><polygon points="${pts}" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><circle cx="${22 + ((p[0][0] - minX) / Math.max(w, h)) * 156}" cy="${178 - ((p[0][1] - minZ) / Math.max(w, h)) * 156}" r="5" fill="var(--lime)" stroke="var(--bg)" stroke-width="2"/></svg>`;
+}
+interface HUDData {
+  bike: Motorcycle;
+  time: number;
+  lapTime: number;
+  lap: number;
+  laps: number;
+  position: number;
+  entries: RaceEntry[];
+  countdown: number;
+  track: Track;
+  fps: number;
+  manual: boolean;
+  mode: Mode;
+}
+export class UI {
+  root = document.querySelector<HTMLDivElement>("#ui")!;
+  screen: Screen = "home";
+  category = "Machine";
+  onAction: (action: string, value?: any) => void = () => {};
+  onBuild: (key: keyof Build, value: any) => void = () => {};
+  cachedHUD: Record<string, string> = {};
+  mapCtx: CanvasRenderingContext2D | null = null;
+  toastTimer = 0;
+  constructor() {
+    this.root.addEventListener("click", (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>(
+        "[data-action]",
+      );
+      if (el) {
+        this.onAction(el.dataset.action!, el.dataset.value);
+      }
+    });
+    this.root.addEventListener("change", (e) => {
+      const el = e.target as HTMLInputElement;
+      if (el.dataset.build) {
+        this.onBuild(
+          el.dataset.build as keyof Build,
+          el.type === "checkbox"
+            ? el.checked
+            : el.type === "range" || el.type === "number"
+              ? Number(el.value)
+              : el.value,
+        );
+      }
+      if (el.dataset.setting)
+        this.onAction("setting", {
+          key: el.dataset.setting,
+          value:
+            el.type === "checkbox"
+              ? el.checked
+              : el.type === "range"
+                ? Number(el.value)
+                : el.value,
+        });
+    });
+    this.root.addEventListener("input", (e) => {
+      const el = e.target as HTMLInputElement;
+      if (el.type === "color" && el.dataset.build)
+        this.onBuild(el.dataset.build as keyof Build, el.value);
+      if (el.type === "range") {
+        const output = el.parentElement?.querySelector("output");
+        if (output) output.textContent = el.value;
+      }
+    });
+  }
+  header(active = "Ride") {
+    return `<header class="topbar"><button class="brand" data-action="home" aria-label="RACE home">RACE<span>®</span></button><nav aria-label="Main navigation"><button class="${active === "Ride" ? "active" : ""}" data-action="home">THE RIDE</button><button class="${active === "Garage" ? "active" : ""}" data-action="garage">MY GARAGE</button><button data-action="help">RIDER’S GUIDE ${icon("up", 12)}</button></nav><div class="header-right"><span class="offline"><i></i> LOCAL / OFFLINE</span><button class="icon-button" data-action="settings" aria-label="Settings">${icon("gear")}</button><span class="profile">EV</span></div></header>`;
+  }
+  render(
+    screen: Screen,
+    save: SavedData,
+    trackIndex: number,
+    mode: Mode,
+    extra?: any,
+  ) {
+    this.screen = screen;
+    this.cachedHUD = {};
+    this.mapCtx = null;
+    this.root.className = screen;
+    const track = TRACKS[trackIndex],
+      b = save.current,
+      s = getSpec(b);
+    if (screen === "home")
+      this.root.innerHTML = `${this.header()}<main class="hero"><div class="eyebrow"><span class="tiny-line"></span> TWO WHEELS. NO LIMITS.</div><h1>OWN THE<br><em>APEX.</em><span class="title-mark">↗</span></h1><p class="hero-copy">The road doesn’t give you a racing line.<br>You have to find it.</p><div class="hero-actions"><button class="primary" data-action="select">LET’S RIDE ${icon("up")}</button><button class="text-button" data-action="garage">Explore garage ${icon("arrow", 17)}</button></div><div class="featured-track"><div class="featured-map">${trackSVG(trackIndex, "small")}</div><div><span class="eyebrow">YOUR NEXT CHALLENGE</span><h3>${track.name}</h3><p>${track.location} <span>•</span> ${track.type}</p></div><button class="icon-button" data-action="select" aria-label="Choose circuit">${icon("chevron")}</button></div></main><div class="hero-machine"><div class="machine-index">01 <span>/ 03</span></div><span class="eyebrow">READY TO RIDE</span><h2>${b.bike === "Superbike" ? "VX–1000 R" : b.bike === "Supersport" ? "VX–600 RS" : "VX–900 N"}</h2><p>${b.bike.toUpperCase()} <span> / </span> FACTORY SPEC</p><span class="paint-dot" style="background:${b.paint}"></span><span class="machine-tag">${b.finish.toUpperCase()} ${b.livery.toUpperCase()}</span></div><div class="drag-hint">${icon("reset", 14)} DRAG TO EXPLORE <span>•</span> SCROLL TO ZOOM</div><footer class="home-bottom"><div class="bottom-statement"><span class="micro">BUILT FOR THE FEELING.</span><span>A pure motorcycle experience.</span></div><div class="stat"><strong>${Math.round(s.power / 0.7457)}<small> HP</small></strong><span>MAX. POWER</span></div><div class="stat"><strong>${Math.round(s.torque)}<small> NM</small></strong><span>PEAK TORQUE</span></div><div class="stat"><strong>${s.mass - 76}<small> KG</small></strong><span>WET WEIGHT</span></div><div class="bottom-note"><i></i> FIVE CIRCUITS.<br>ENDLESS POSSIBILITIES.</div></footer>`;
+    if (screen === "select")
+      this.root.innerHTML = `${this.header()}<main class="selection page"><div class="page-title"><div><span class="eyebrow">THE WORLD IS YOUR GRID</span><h1>Find your line<span>.</span></h1></div><button class="text-button" data-action="home">${icon("back", 18)} Back</button></div><div class="mode-tabs" role="tablist">${(["Quick Race", "Championship", "Time Trial", "Practice", "Free Ride"] as Mode[]).map((m) => `<button role="tab" aria-selected="${mode === m}" class="${mode === m ? "selected" : ""}" data-action="mode" data-value="${m}">${m}</button>`).join("")}</div><div class="track-grid">${TRACKS.map((t, i) => `<button class="track-card ${trackIndex === i ? "selected" : ""}" data-action="track" data-value="${i}"><div class="track-card-top"><span>0${i + 1}</span><span>${trackIndex === i ? icon("check", 16) : icon("up", 16)}</span></div>${trackSVG(i, "cardmap")}<span class="micro">${t.location}</span><h3>${t.name}</h3><p>${t.type}</p><div class="track-card-bottom"><span>${t.turns} TURNS</span><span>${t.difficulty}</span></div></button>`).join("")}</div><div class="race-brief"><div><span class="eyebrow">${mode.toUpperCase()}</span><h3>${track.description}</h3><p>${MODE_DESCRIPTIONS[mode]} <span class="best-label">PERSONAL BEST <b>${formatTime(save.bests[track.id] ?? Infinity)}</b></span></p></div><button class="primary" data-action="start">${mode === "Championship" ? "START CHAMPIONSHIP" : "TO THE GRID"} ${icon("arrow")}</button></div></main><div class="page-footer"><span>${icon("helmet", 15)} YOUR MACHINE <b>${b.bike.toUpperCase()} / #${b.number}</b></span><button data-action="garage">TUNE IN GARAGE ${icon("up", 14)}</button></div>`;
+    if (screen === "garage") {
+      this.root.innerHTML = `${this.header("Garage")}<div class="garage-title"><span class="eyebrow">MAKE IT YOURS</span><h1>The workshop<span>.</span></h1></div><aside class="garage-panel"><div class="garage-tabs">${["Machine", "Performance", "Rider", "Builds"].map((c) => `<button class="${this.category === c ? "selected" : ""}" data-action="category" data-value="${c}">${c}</button>`).join("")}</div><div class="garage-controls">${this.garageControls(b, save)}</div><div class="garage-save"><button class="secondary" data-action="compare">${icon("reset", 15)} COMPARE STOCK</button><button class="primary compact" data-action="save-build">SAVE BUILD ${icon("check", 16)}</button></div></aside><div class="garage-preview-label"><span class="eyebrow">LIVE 3D CONFIGURATOR</span><h2 id="preview-name">${esc(b.name)} <span>/ #${b.number}</span></h2><p>Drag to rotate · Scroll / pinch to zoom</p></div><div class="garage-specs"><div><span>POWER</span><strong id="spec-power">${Math.round(s.power / 0.7457)} <small>HP</small></strong></div><div><span>TORQUE</span><strong id="spec-torque">${Math.round(s.torque)} <small>NM</small></strong></div><div><span>GRIP</span><strong id="spec-grip">${s.grip.toFixed(2)} <small>G</small></strong></div><div><span>STOPPING</span><strong id="spec-brake">${((100 / 3.6) ** 2 / (2 * s.brake)).toFixed(1)} <small>M</small></strong></div><button class="primary compact" data-action="select">TEST YOUR BUILD ${icon("arrow", 16)}</button></div>`;
+    }
+    if (screen === "settings")
+      this.root.innerHTML = `${this.header()}<div class="modal-shade"><section class="modal"><span class="eyebrow">YOUR EXPERIENCE</span><h2>Ride your way<span>.</span></h2><p>Settings are saved on this device.</p><label class="control-row"><span>Graphics quality</span><select data-setting="quality">${["Auto", "High", "Low"].map((q) => `<option ${save.quality === q ? "selected" : ""}>${q}</option>`).join("")}</select></label><p class="field-note">Auto adapts resolution and shadows to your device.</p><label class="control-row"><span>Master volume</span><input aria-label="Master volume" data-setting="volume" type="range" min="0" max="1" step=".05" value="${save.volume}"></label><label class="control-row"><span>Manual transmission</span><input data-setting="manual" type="checkbox" ${save.manual ? "checked" : ""}></label><button class="secondary wide" data-action="fullscreen">${icon("fullscreen", 17)} ENTER FULLSCREEN</button><button class="primary wide" data-action="close-overlay">ALL SET ${icon("check", 18)}</button></section></div>`;
+    if (screen === "help")
+      this.root.innerHTML = `${this.header()}<div class="modal-shade"><section class="modal guide"><span class="eyebrow">RIDER’S GUIDE</span><h2>Feel the machine<span>.</span></h2><p>Look through the corner. Brake while upright. Roll on the throttle as you pick the bike up.</p><div class="key-grid"><span><kbd>W</kbd> <kbd>↑</kbd></span><b>Throttle</b><span><kbd>S</kbd> <kbd>↓</kbd> <kbd>SPACE</kbd></span><b>Brake</b><span><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></span><b>Steer / lean</b><span><kbd>Q</kbd> <kbd>E</kbd></span><b>Shift down / up (manual)</b><span><kbd>C</kbd> <kbd>R</kbd></span><b>Camera / recover to track</b><span><kbd>SHIFT</kbd></span><b>Aerodynamic tuck</b><span><kbd>ESC</kbd> <kbd>P</kbd></span><b>Pause</b></div><div class="guide-tip"><b>TOUCH & GAMEPAD READY</b><p>On mobile, hold the large steering and pedal buttons. Use landscape for the best view. Gamepad: left stick, triggers for throttle/brake, Y for camera, Start to pause, bumpers to shift.</p></div><p class="field-note">Grass has less grip. Excessive lean or hard braking in a corner can cause a crash. Pass all 16 checkpoints in order, inside track limits, to complete a valid lap. R resets your current lap.</p><button class="primary wide" data-action="close-overlay">GOT IT ${icon("arrow", 18)}</button></section></div>`;
+    if (screen === "racing") {
+      this.root.innerHTML = `<div class="race-top"><div class="race-brand">RACE<span>®</span></div><div class="race-meta"><span class="micro">${track.name.toUpperCase()}</span><span>${mode.toUpperCase()}</span></div><div class="hud-top-item"><span>LAP</span><strong><b id="hud-lap">1</b><small> / <span id="hud-laps">3</span></small></strong></div><div class="hud-top-item"><span>POSITION</span><strong id="hud-position">1<small> / 5</small></strong></div><button class="icon-button" data-action="pause" aria-label="Pause race">${icon("pause")}</button></div><div class="leaderboard" id="leaderboard"></div><div class="timing"><div><span>RACE TIME</span><strong id="hud-time">0:00.000</strong></div><div><span>CURRENT LAP</span><strong id="hud-current">0:00.000</strong></div><div><span>BEST LAP</span><strong id="hud-best">—:——.———</strong></div></div><div class="countdown" id="countdown"></div><div class="racing-notice" id="race-notice"></div><div class="minimap-box"><canvas id="minimap" width="240" height="220" aria-label="Circuit mini map"></canvas><span><i class="player-dot"></i> YOU <i class="rival-dot"></i> RIVALS</span></div><div class="tach"><div class="rpm-label"><span id="hud-rpm">1,500</span> RPM <b id="hud-transmission">AUTO</b></div><div class="rpm-track"><div id="rpm-fill"></div>${Array.from({ length: 12 }, () => "<i></i>").join("")}</div><div class="speed-row"><div class="gear"><span>GEAR</span><strong id="hud-gear">1</strong></div><strong class="speed" id="hud-speed">000</strong><span class="speed-unit">KM/H</span></div><div class="pedal-bars"><span>THR <i><b id="throttle-bar"></b></i></span><span>BRK <i><b id="brake-bar"></b></i></span></div></div><div class="race-utilities"><button class="icon-button" data-action="camera" aria-label="Change camera">${icon("camera")}</button><button class="icon-button" data-action="reset" aria-label="Recover motorcycle">${icon("reset")}</button><span id="hud-fps"></span></div><div class="desktop-hints"><span><kbd>W A S D</kbd> RIDE</span><span><kbd>C</kbd> CAMERA</span><span><kbd>R</kbd> RECOVER</span><span><kbd>ESC</kbd> PAUSE</span></div><div class="touch-controls"><div class="steering-buttons"><button data-control="left" aria-label="Steer left">‹</button><button data-control="right" aria-label="Steer right">›</button></div><div class="shift-buttons"><button data-action="shift-down" aria-label="Shift down">−</button><button data-action="shift-up" aria-label="Shift up">+</button></div><div class="pedals"><button class="brake-pedal" data-control="brake">BRAKE</button><button class="throttle-pedal" data-control="throttle">THROTTLE<span>↑</span></button></div></div>`;
+      if (mode === "Free Ride") {
+        this.root.querySelector(".timing")?.remove();
+        this.root.querySelector(".leaderboard")?.remove();
+        this.root
+          .querySelectorAll(".hud-top-item")
+          .forEach((el) => el.remove());
+      }
+      this.mapCtx = this.root
+        .querySelector<HTMLCanvasElement>("#minimap")!
+        .getContext("2d");
+    }
+    if (screen === "pause")
+      this.root.innerHTML = `<div class="modal-shade pause-shade"><section class="modal pause-modal"><span class="eyebrow">TAKE A BREATH</span><h2>In the pits<span>.</span></h2><p>${track.name} <span> / </span> ${mode}</p><button class="primary wide" data-action="resume">BACK ON TRACK ${icon("arrow")}</button><button class="secondary wide" data-action="restart">${icon("reset", 17)} RESTART SESSION</button><button class="secondary wide" data-action="settings">${icon("gear", 17)} SETTINGS</button><button class="text-button wide" data-action="quit">RETURN TO GARAGE ${icon("up", 17)}</button></section></div>`;
+    if (screen === "results")
+      this.root.innerHTML = `<div class="modal-shade"><section class="modal results"><span class="eyebrow">${extra?.championship ? "CHAMPIONSHIP · ROUND " + extra.round + " / 5" : "SESSION COMPLETE"}</span><h2>${extra?.position === 1 ? "Own the podium." : "That’s a wrap."}<span> ↗</span></h2><p>${track.name} / ${mode}</p><div class="result-stats"><div><span>POSITION</span><strong>P${extra?.position || 1}</strong></div><div><span>BEST LAP</span><strong>${formatTime(extra?.best ?? Infinity)}</strong></div><div><span>TOTAL TIME</span><strong>${formatTime(extra?.time || 0)}</strong></div></div><div class="result-table">${(extra?.rows || []).map((r: any, i: number) => `<div class="${r.player ? "is-player" : ""}"><span>${String(i + 1).padStart(2, "0")}</span><b>${esc(r.name)}</b><span>${r.points !== undefined ? r.points + " PTS" : r.status || formatTime(r.time)}</span></div>`).join("")}</div>${extra?.invalid ? '<p class="field-note">No valid lap recorded. Stay inside track limits and pass every checkpoint.</p>' : ""}<button class="primary wide" data-action="${extra?.championship && extra?.round < 5 ? "next-round" : "restart"}">${extra?.championship && extra?.round < 5 ? "NEXT ROUND" : "RACE AGAIN"} ${icon("arrow")}</button><button class="text-button wide" data-action="quit">BACK TO THE GARAGE ${icon("up", 17)}</button><button class="text-button wide" data-action="replay">${icon("camera", 17)} WATCH REPLAY</button></section></div>`;
+  }
+  garageControls(b: Build, save: SavedData) {
+    const select = (key: keyof Build, label: string, options: string[]) =>
+      `<label class="control-row"><span>${label}</span><select data-build="${key}">${options.map((o) => `<option ${b[key] === o ? "selected" : ""}>${o}</option>`).join("")}</select></label>`;
+    const color = (key: keyof Build, label: string) =>
+      `<label class="control-row"><span>${label}</span><div class="color-field"><span>${String(b[key]).toUpperCase()}</span><input type="color" value="${b[key]}" data-build="${key}" aria-label="${label}"></div></label>`;
+    const toggle = (key: keyof Build, label: string) =>
+      `<label class="control-row"><span>${label}</span><input data-build="${key}" type="checkbox" ${b[key] ? "checked" : ""}></label>`;
+    const range = (key: keyof Build, label: string, max = 100) =>
+      `<label class="range-control"><span>${label}<output>${b[key]}</output></span><input data-build="${key}" aria-label="${label}" type="range" min="0" max="${max}" step="1" value="${b[key]}"></label>`;
+    const section = (s: string) => `<h3 class="control-section">${s}</h3>`;
+    if (this.category === "Machine")
+      return (
+        section("01 / THE MACHINE") +
+        select("bike", "Motorcycle class", [
+          "Superbike",
+          "Supersport",
+          "Naked",
+        ]) +
+        select("kit", "Bodywork", ["Aero", "Standard"]) +
+        section("02 / PAINT & FINISH") +
+        color("paint", "Body colour") +
+        select("finish", "Paint finish", [
+          "Gloss",
+          "Matte",
+          "Metallic",
+          "Pearl",
+        ]) +
+        select("livery", "Livery", ["Factory", "Stripes", "Stealth"]) +
+        `<label class="control-row"><span>Race number</span><input type="number" data-build="number" min="0" max="999" value="${b.number}" aria-label="Race number"></label>` +
+        section("03 / HARDWARE") +
+        select("wheels", "Wheel design", ["Forged", "Split spoke"]) +
+        color("rims", "Rim colour") +
+        color("calipers", "Brake calipers") +
+        select("exhaust", "Silencer", ["Titanium", "Carbon", "Shorty"]) +
+        select("screen", "Windscreen", ["Clear", "Smoke", "Tall"]) +
+        select("seat", "Seat", ["Race", "Comfort"]) +
+        toggle("mirrors", "Mirrors") +
+        toggle("lights", "Lighting")
+      );
+    if (this.category === "Performance")
+      return (
+        `<p class="field-note">Every adjustment changes the simulation. Figures compare this build with stock specifications.</p>` +
+        section("01 / POWERTRAIN") +
+        range("engine", "Engine stage", 3) +
+        range("ecu", "ECU stage", 3) +
+        range("pipe", "Exhaust stage", 3) +
+        range("gearing", "Final drive · tall → short") +
+        section("02 / CHASSIS") +
+        range("suspension", "Suspension · soft → firm") +
+        range("brakes", "Brake stage", 3) +
+        select("tire", "Tire compound", ["Road", "Sport", "Slick"]) +
+        range("aero", "Aero efficiency") +
+        `<div class="guide-tip"><b>FEEL THE DIFFERENCE</b><p>Short gearing improves acceleration. Slicks increase cornering grip. Firmer suspension reduces travel and weight transfer. Brake upgrades reduce stopping distances.</p></div>`
+      );
+    if (this.category === "Rider")
+      return (
+        section("01 / RIDER FIT") +
+        select("rider", "Physique", ["Athletic", "Tall", "Compact"]) +
+        select("suit", "Leathers", ["One-piece", "Two-piece"]) +
+        color("suitColor", "Suit colour") +
+        color("accent", "Accent & helmet") +
+        select("riderLivery", "Suit design", ["Panels", "Stripes"]) +
+        section("02 / EQUIPMENT") +
+        select("helmet", "Helmet shape", ["Race", "Street"]) +
+        select("visor", "Visor", ["Gold", "Smoke", "Clear"]) +
+        color("gloves", "Gloves") +
+        color("boots", "Boots")
+      );
+    return `<h3 class="control-section">YOUR PERSONAL COLLECTION</h3><label class="control-row"><span>Build name</span><input type="text" maxlength="32" data-build="name" value="${esc(b.name)}" aria-label="Build name"></label><p class="field-note">Save up to 12 complete motorcycle and rider configurations on this device.</p><div class="saved-builds">${save.builds.length ? save.builds.map((v, i) => `<div class="saved-build"><i style="background:${v.paint}"></i><div><b>${esc(v.name)}</b><span>${v.bike} / #${v.number}</span></div><button data-action="load-build" data-value="${i}" aria-label="Load ${esc(v.name)}">${icon("arrow", 16)}</button><button data-action="delete-build" data-value="${i}" aria-label="Delete ${esc(v.name)}">${icon("close", 15)}</button></div>`).join("") : '<div class="empty-builds">Your next great build starts here.<br>Make it yours, then hit Save Build.</div>'}</div><button class="secondary wide" data-action="factory">RESTORE FACTORY BUILD</button>`;
+  }
+  updateSpecs(b: Build) {
+    const s = getSpec(b);
+    const values: Record<string, string> = {
+      "spec-power": `${Math.round(s.power / 0.7457)} <small>HP</small>`,
+      "spec-torque": `${Math.round(s.torque)} <small>NM</small>`,
+      "spec-grip": `${s.grip.toFixed(2)} <small>G</small>`,
+      "spec-brake": `${((100 / 3.6) ** 2 / (2 * s.brake)).toFixed(1)} <small>M</small>`,
+      "preview-name": `${esc(b.name)} <span>/ #${b.number}</span>`,
+    };
+    for (const [id, val] of Object.entries(values)) {
+      const e = document.getElementById(id);
+      if (e) e.innerHTML = val;
+    }
+  }
+  text(id: string, value: string) {
+    if (this.cachedHUD[id] === value) return;
+    this.cachedHUD[id] = value;
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  }
+  hud(d: HUDData, throttle: number, brake: number) {
+    const shifts = this.root.querySelector<HTMLElement>(".shift-buttons");
+    if (shifts) shifts.style.display = d.manual ? "flex" : "none";
+    const b = d.bike;
+    this.text("hud-speed", String(Math.round(b.speed * 3.6)).padStart(3, "0"));
+    this.text("hud-gear", String(b.gear));
+    this.text("hud-rpm", Math.round(b.rpm).toLocaleString());
+    this.text("hud-lap", String(d.lap));
+    this.text("hud-laps", d.laps === 999 ? "∞" : String(d.laps));
+    this.text("hud-time", formatTime(d.time));
+    this.text("hud-current", formatTime(d.lapTime));
+    const you = d.entries.find((r) => r.player);
+    this.text("hud-best", formatTime(you?.tracker.best ?? Infinity));
+    this.text("hud-transmission", d.manual ? "MANUAL" : "AUTO");
+    this.text("hud-fps", `${Math.round(d.fps)} FPS`);
+    const pos = document.getElementById("hud-position");
+    if (pos)
+      pos.innerHTML = `${d.position}<small> / ${d.entries.length}</small>`;
+    const rpm = document.getElementById("rpm-fill");
+    if (rpm) {
+      rpm.style.width = `${clamp(b.rpm / b.spec.redline, 0, 1) * 100}%`;
+      rpm.style.background =
+        b.rpm > b.spec.redline * 0.9 ? "#ff8e72" : "var(--lime)";
+    }
+    const thr = document.getElementById("throttle-bar"),
+      brk = document.getElementById("brake-bar");
+    if (thr) thr.style.width = `${throttle * 100}%`;
+    if (brk) brk.style.width = `${brake * 100}%`;
+    const count =
+      d.countdown > 0
+        ? String(Math.ceil(d.countdown))
+        : d.countdown > -0.85
+          ? "GO"
+          : "";
+    this.text("countdown", count);
+    this.text(
+      "race-notice",
+      b.crashed
+        ? "RIDER DOWN · Recovering…"
+        : !you?.tracker.validLap
+          ? "LAP INVALIDATED · Stay within track limits"
+          : Math.abs(d.track.nearest(b.x, b.z).distance) >
+              d.track.info.width / 2
+            ? "OFF TRACK · Reduced grip"
+            : "",
+    );
+    const leaderboard = document.getElementById("leaderboard");
+    if (leaderboard)
+      leaderboard.innerHTML = d.entries
+        .map(
+          (e, i) =>
+            `<div class="${e.player ? "is-player" : ""}"><span>${i + 1}</span><b>${esc(e.name)}</b><small>${e.player ? "YOU" : e.tracker.finished ? "FIN" : e.tracker.completed + 1 + "/" + d.laps}</small></div>`,
+        )
+        .join("");
+    this.drawMap(d);
+  }
+  drawMap(d: HUDData) {
+    const ctx = this.mapCtx;
+    if (!ctx) return;
+    const samples = d.track.samples;
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity;
+    for (const p of samples) {
+      minX = Math.min(minX, p.position.x);
+      maxX = Math.max(maxX, p.position.x);
+      minZ = Math.min(minZ, p.position.z);
+      maxZ = Math.max(maxZ, p.position.z);
+    }
+    const scale = Math.min(190 / (maxX - minX), 170 / (maxZ - minZ));
+    const x = (v: number) => 25 + (v - minX) * scale,
+      z = (v: number) => 195 - (v - minZ) * scale;
+    ctx.clearRect(0, 0, 240, 220);
+    ctx.strokeStyle = "#637267";
+    ctx.lineWidth = 5;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    samples.forEach((p, i) =>
+      i
+        ? ctx.lineTo(x(p.position.x), z(p.position.z))
+        : ctx.moveTo(x(p.position.x), z(p.position.z)),
+    );
+    ctx.closePath();
+    ctx.stroke();
+    for (const e of [...d.entries].reverse()) {
+      const p = d.track.at(e.t);
+      ctx.beginPath();
+      ctx.fillStyle = e.player ? "#c1f663" : "#f2f1e6";
+      ctx.arc(
+        x(p.position.x),
+        z(p.position.z),
+        e.player ? 5 : 3,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+  }
+  toast(message: string) {
+    const el = document.getElementById("toast")!;
+    el.textContent = message;
+    el.classList.add("show");
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(
+      () => el.classList.remove("show"),
+      3200,
+    );
+  }
+}

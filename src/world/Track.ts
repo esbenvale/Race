@@ -1,0 +1,259 @@
+import * as T from "three";
+import { clamp } from "../core/math";
+export interface TrackInfo {
+  id: string;
+  name: string;
+  location: string;
+  type: string;
+  lengthLabel: string;
+  turns: number;
+  difficulty: string;
+  description: string;
+  points: number[][];
+  width: number;
+  elevation: number;
+  bank: number;
+  sky: number;
+  ground: number;
+  accent: number;
+}
+export const TRACKS: TrackInfo[] = [
+  {
+    id: "vallelunga",
+    name: "Valle Veloce",
+    location: "TUSCANY, ITALY",
+    type: "Grand Prix circuit",
+    lengthLabel: "1.8",
+    turns: 12,
+    difficulty: "INTERMEDIATE",
+    description: "Fast sweepers. Late apexes. Pure Italian rhythm.",
+    points: [
+      [0, 0],
+      [0, 260],
+      [-75, 340],
+      [-200, 330],
+      [-240, 230],
+      [-150, 160],
+      [-230, 80],
+      [-320, 120],
+      [-380, 20],
+      [-310, -100],
+      [-140, -140],
+      [-30, -100],
+    ],
+    width: 15,
+    elevation: 4,
+    bank: 0.025,
+    sky: 0xc9d7d1,
+    ground: 0x707c4c,
+    accent: 0xc1f663,
+  },
+  {
+    id: "alpine",
+    name: "Col de l’Aigle",
+    location: "SWISS ALPS",
+    type: "Mountain pass",
+    lengthLabel: "2.1",
+    turns: 14,
+    difficulty: "EXPERT",
+    description: "Thin air. Tight hairpins. Nothing left on the table.",
+    points: [
+      [0, 0],
+      [0, 200],
+      [100, 280],
+      [200, 220],
+      [130, 140],
+      [240, 80],
+      [320, 150],
+      [400, 80],
+      [360, -60],
+      [220, -130],
+      [140, -40],
+      [80, -130],
+      [-30, -160],
+      [-80, -80],
+    ],
+    width: 12,
+    elevation: 32,
+    bank: 0.06,
+    sky: 0xcbd9df,
+    ground: 0x78877a,
+    accent: 0x98d3e0,
+  },
+  {
+    id: "coastal",
+    name: "Costa del Sol",
+    location: "ALGARVE, PORTUGAL",
+    type: "Coastal highway",
+    lengthLabel: "2.4",
+    turns: 9,
+    difficulty: "FLOWING",
+    description: "Ocean air and endless blue. Keep the throttle open.",
+    points: [
+      [0, 0],
+      [0, 300],
+      [-90, 430],
+      [-250, 380],
+      [-330, 230],
+      [-450, 100],
+      [-430, -90],
+      [-260, -200],
+      [-100, -160],
+      [-50, -70],
+    ],
+    width: 16,
+    elevation: 9,
+    bank: 0.035,
+    sky: 0xc1e0e5,
+    ground: 0x8f9a67,
+    accent: 0x54d5d0,
+  },
+  {
+    id: "metro",
+    name: "Midnight District",
+    location: "OSAKA, JAPAN",
+    type: "Urban circuit",
+    lengthLabel: "1.7",
+    turns: 10,
+    difficulty: "TECHNICAL",
+    description: "Concrete canyons. Neon reflections. No room for error.",
+    points: [
+      [0, 0],
+      [0, 260],
+      [-100, 290],
+      [-110, 170],
+      [-240, 170],
+      [-250, 290],
+      [-370, 260],
+      [-380, 10],
+      [-260, -90],
+      [-100, -70],
+    ],
+    width: 14,
+    elevation: 2,
+    bank: 0.012,
+    sky: 0x253442,
+    ground: 0x414b4b,
+    accent: 0xff8d7b,
+  },
+  {
+    id: "technical",
+    name: "Sierra Kartódromo",
+    location: "ANDALUSIA, SPAIN",
+    type: "Technical circuit",
+    lengthLabel: "1.5",
+    turns: 16,
+    difficulty: "EXPERT",
+    description: "A succession of hairpins. Precision beats horsepower.",
+    points: [
+      [0, 0],
+      [0, 220],
+      [-80, 260],
+      [-130, 210],
+      [-60, 130],
+      [-130, 80],
+      [-200, 180],
+      [-290, 180],
+      [-240, 60],
+      [-320, -10],
+      [-260, -100],
+      [-150, -60],
+      [-100, -130],
+      [-20, -100],
+    ],
+    width: 13,
+    elevation: 8,
+    bank: 0.04,
+    sky: 0xded8c4,
+    ground: 0xa49466,
+    accent: 0xf2b66f,
+  },
+];
+export interface RoadPoint {
+  position: T.Vector3;
+  tangent: T.Vector3;
+  normal: T.Vector3;
+  bank: number;
+  curvature: number;
+  index: number;
+  t: number;
+  distance: number;
+}
+export class Track {
+  curve: T.CatmullRomCurve3;
+  samples: RoadPoint[] = [];
+  length: number;
+  count = 1200;
+  constructor(public info: TrackInfo) {
+    const n = info.points.length;
+    const points = info.points.map(
+      ([x, z], i) =>
+        new T.Vector3(
+          x,
+          Math.sin((i / n) * Math.PI * 4) * info.elevation +
+            Math.sin((i / n) * Math.PI * 2) * info.elevation * 0.5,
+          z,
+        ),
+    );
+    this.curve = new T.CatmullRomCurve3(points, true, "catmullrom", 0.35);
+    this.curve.arcLengthDivisions = 3000;
+    this.curve.updateArcLengths();
+    this.length = this.curve.getLength();
+    for (let i = 0; i < this.count; i++) {
+      const t = i / this.count,
+        p = this.curve.getPointAt(t),
+        tangent = this.curve.getTangentAt(t).normalize();
+      const before = this.curve.getTangentAt((t - 0.002 + 1) % 1),
+        after = this.curve.getTangentAt((t + 0.002) % 1);
+      const curvature =
+        (before.z * after.x - before.x * after.z) / (0.004 * this.length);
+      this.samples.push({
+        position: p,
+        tangent,
+        normal: new T.Vector3(tangent.z, 0, -tangent.x).normalize(),
+        bank: clamp(-curvature * 20, -info.bank * 3, info.bank * 3),
+        curvature,
+        index: i,
+        t,
+        distance: 0,
+      });
+    }
+  }
+  at(t: number): RoadPoint {
+    return this.samples[
+      ((Math.floor(t * this.count) % this.count) + this.count) % this.count
+    ];
+  }
+  nearest(x: number, z: number, hint?: number): RoadPoint {
+    let best = Infinity,
+      idx = 0;
+    const scan = (i: number) => {
+      i = (i + this.count) % this.count;
+      const p = this.samples[i].position,
+        d = (p.x - x) ** 2 + (p.z - z) ** 2;
+      if (d < best) {
+        best = d;
+        idx = i;
+      }
+    };
+    if (hint !== undefined) {
+      for (let i = hint - 65; i <= hint + 65; i++) scan(i);
+      if (best > 10000) for (let i = 0; i < this.count; i += 3) scan(i);
+    } else for (let i = 0; i < this.count; i += 3) scan(i);
+    const base = idx;
+    for (let i = base - 3; i <= base + 3; i++) scan(i);
+    const s = this.samples[idx];
+    return {
+      ...s,
+      distance:
+        (x - s.position.x) * s.normal.x + (z - s.position.z) * s.normal.z,
+    };
+  }
+  groundAt(p: RoadPoint) {
+    return (
+      p.position.y +
+      Math.sin(p.bank) *
+        clamp(p.distance, -this.info.width * 0.65, this.info.width * 0.65)
+    );
+  }
+}
