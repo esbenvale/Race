@@ -12,7 +12,66 @@
       content="RACE — a motorcycle racing experience. Find your line on five original circuits, tune your machine, and chase the perfect lap."
     />
     <title>RACE — Find your limit.</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Critical loading/error styles must work even when the bundle fails to load. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #111814;
+        color: #f1f1e9;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #111814;
+        z-index: 200;
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      #loading .wordmark {
+        font-size: 58px;
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: -4px;
+      }
+      #loading .wordmark span {
+        font-size: 12px;
+        vertical-align: top;
+        letter-spacing: 0;
+      }
+      #loading p {
+        color: #b1bfa6;
+        font-size: 13px;
+        line-height: 1.7;
+      }
+      #loading .startup-failure {
+        max-width: 420px;
+        text-align: center;
+      }
+      #loading .startup-failure p {
+        font-size: 13px;
+        text-transform: none;
+        letter-spacing: normal;
+      }
+      #loading .startup-failure h2 {
+        font-size: 28px;
+        letter-spacing: -1px;
+      }
+      #loading .startup-failure button {
+        padding: 16px 24px;
+        border: 0;
+        background: #c1f663;
+        color: #15200f;
+        cursor: pointer;
+        font-weight: bold;
+      }
+    </style>
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
   </head>
   <body>
     <div id="app">
@@ -22,9 +81,81 @@
       <div id="loading">
         <span class="wordmark">RACE<span>®</span></span>
         <div class="loader-line"></div>
-        <p>Preparing your machine</p>
+        <p id="loading-status" role="status">Preparing your machine</p>
       </div>
     </div>
+    <noscript>
+      <style>
+        #loading {
+          display: none !important;
+        }
+      </style>
+      This game needs JavaScript enabled. Enable it and reload this page.
+    </noscript>
+    <script>
+      // Independent of Vite's module graph: a missing entry/chunk must not leave
+      // the loading screen up forever (or depend on CSS that also failed to load).
+      (() => {
+        let finished = false;
+        let timeout;
+        const fail = (message) => {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timeout);
+          document.documentElement.dataset.raceBoot = "failed";
+          const loading = document.getElementById("loading");
+          if (!loading) return;
+          const panel = document.createElement("section");
+          panel.className = "startup-failure";
+          panel.setAttribute("role", "alert");
+          const title = document.createElement("h2");
+          title.textContent = "Couldn’t start RACE.";
+          const text = document.createElement("p");
+          text.textContent = message;
+          const retry = document.createElement("button");
+          retry.textContent = "RELOAD GAME ↗";
+          retry.addEventListener("click", () => location.reload());
+          panel.append(title, text, retry);
+          loading.replaceChildren(panel);
+        };
+        window.addEventListener(
+          "race:boot-complete",
+          () => {
+            finished = true;
+            clearTimeout(timeout);
+          },
+          { once: true },
+        );
+        window.addEventListener(
+          "error",
+          (event) => {
+            if (
+              event.target instanceof HTMLScriptElement &&
+              event.target.type === "module"
+            ) {
+              fail(
+                "The game files could not load. Check your connection and reload. If this continues, the published build is incomplete.",
+              );
+            } else if (event instanceof ErrorEvent) {
+              fail(
+                "The game stopped during startup. Reload, or try a current browser with WebGL 2 and hardware acceleration enabled.",
+              );
+            }
+          },
+          true,
+        );
+        window.addEventListener("unhandledrejection", () => {
+          fail(
+            "A game component could not initialize. Reload, or try a current browser with WebGL 2 and WebAssembly enabled.",
+          );
+        });
+        timeout = setTimeout(() => {
+          fail(
+            "Startup is taking too long. Check your connection and reload. RACE requires WebGL 2 and WebAssembly; try a current browser with hardware acceleration enabled.",
+          );
+        }, 45000);
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
