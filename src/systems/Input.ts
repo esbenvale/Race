@@ -1,9 +1,13 @@
-import { clamp, damp } from "../core/math";
+import { ControlFilter, analogSteering } from "./ControlFilter";
 import type { Controls } from "../physics/Motorcycle";
 export class Input {
   keys = new Set<string>();
   touch = { throttle: 0, brake: 0, left: 0, right: 0 };
   steer = 0;
+  sensitivity = 1;
+  filter = new ControlFilter();
+  private buttonEdges = new Set<number>();
+  private touchContacts = new Set<Set<number>>();
   shift = 0;
   onAction: (s: string) => void = () => {};
   active = false;
@@ -34,16 +38,23 @@ export class Input {
     });
   }
   bindTouch(container: HTMLElement) {
+    this.touchContacts.forEach((contacts) => contacts.clear());
+    this.touchContacts.clear();
     container.querySelectorAll<HTMLElement>("[data-control]").forEach((el) => {
       const key = el.dataset.control! as keyof typeof this.touch;
+      const contacts = new Set<number>();
+      this.touchContacts.add(contacts);
       const release = (e: PointerEvent) => {
         e.preventDefault();
-        this.touch[key] = 0;
-        el.classList.remove("pressed");
+        contacts.delete(e.pointerId);
+        this.touch[key] = contacts.size ? 1 : 0;
+        el.classList.toggle("pressed", contacts.size > 0);
       };
       el.addEventListener("pointerdown", (e) => {
         e.preventDefault();
-        el.setPointerCapture(e.pointerId);
+        contacts.add(e.pointerId);
+        if (el.hasPointerCapture(e.pointerId) || e.isTrusted)
+          el.setPointerCapture(e.pointerId);
         this.touch[key] = 1;
         el.classList.add("pressed");
       });
@@ -53,10 +64,15 @@ export class Input {
     });
   }
   clear() {
+    this.touchContacts.forEach((contacts) => contacts.clear());
     this.keys.clear();
     this.touch = { throttle: 0, brake: 0, left: 0, right: 0 };
     this.shift = 0;
     this.steer = 0;
+    this.filter.clear();
+    document
+      .querySelectorAll("[data-control].pressed")
+      .forEach((el) => el.classList.remove("pressed"));
   }
   sample(dt: number): Controls {
     let throttle = Math.max(
@@ -76,36 +92,54 @@ export class Input {
       (this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0) +
       this.touch.right -
       this.touch.left;
-    const pad = navigator.getGamepads?.()[0];
+    let pads: (Gamepad | null)[] = [];
+    try {
+      pads = Array.from(navigator.getGamepads?.() || []);
+    } catch {
+      /* Permissions-policy may block gamepads in an embedded browser. */
+    }
+    const pad = pads.find((p) => p?.connected);
     this.gamepad = !!pad;
     if (pad) {
       const axis = pad.axes[0] || 0;
-      steer += Math.abs(axis) > 0.1 ? (axis - Math.sign(axis) * 0.1) / 0.9 : 0;
+      steer += analogSteering(axis);
       throttle = Math.max(
         throttle,
         pad.buttons[7]?.value || 0,
         pad.buttons[0]?.value || 0,
       );
       brake = Math.max(brake, pad.buttons[6]?.value || 0);
-      if (pad.buttons[3]?.pressed && !this.blocked) this.onAction("camera");
-      if (pad.buttons[9]?.pressed && !this.blocked) this.onAction("pause");
-      if (!this.blocked) {
-        if (pad.buttons[5]?.pressed) this.shift = 1;
-        if (pad.buttons[4]?.pressed) this.shift = -1;
+      // Independent rising edges: holding a trigger or another button cannot
+      // swallow a camera, pause or gear-shift press.
+      for (const [index, action] of [
+        [3, "camera"],
+        [9, "pause"],
+        [5, "up"],
+        [4, "down"],
+      ] as const) {
+        const pressed = !!pad.buttons[index]?.pressed;
+        if (pressed && !this.buttonEdges.has(index)) {
+          if (action === "up") this.shift = 1;
+          else if (action === "down") this.shift = -1;
+          else this.onAction(action);
+        }
+        if (pressed) this.buttonEdges.add(index);
+        else this.buttonEdges.delete(index);
       }
-      this.blocked = !!(
-        pad.buttons[3]?.pressed ||
-        pad.buttons[9]?.pressed ||
-        pad.buttons[4]?.pressed ||
-        pad.buttons[5]?.pressed
-      );
-    }
-    this.steer = damp(this.steer, clamp(steer, -1, 1), 7, dt);
+    } else this.buttonEdges.clear();
+    const filtered = this.filter.update(
+      dt,
+      steer,
+      throttle,
+      brake,
+      this.sensitivity,
+    );
+    this.steer = filtered.steer;
     const shift = this.shift;
     this.shift = 0;
     return {
-      throttle,
-      brake,
+      throttle: filtered.throttle,
+      brake: filtered.brake,
       steer: this.steer,
       shift,
       tuck: this.keys.has("ShiftLeft"),

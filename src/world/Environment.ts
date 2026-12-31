@@ -1,5 +1,7 @@
 import * as T from "three";
 import { Track } from "./Track";
+import { Heightfield } from "./Heightfield";
+import { createScattering } from "./Scattering";
 import { seeded } from "../core/math";
 import { box, material, cylinder } from "../vehicle/Model";
 const dummy = new T.Object3D();
@@ -85,15 +87,23 @@ export function createTrackEnvironment(track: Track) {
     coast = track.info.id === "coastal",
     mountain = track.info.id === "alpine";
   const groundMat = material(track.info.ground, 0, 0.95);
-  const ground = new T.Mesh(new T.PlaneGeometry(5000, 5000), groundMat);
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -43;
-  ground.receiveShadow = true;
-  group.add(ground);
-  // Road bed follows terrain instead of floating above a flat plane.
-  group.add(ribbon(track, -90, 90, groundMat, -0.2));
+  const heightfield = new Heightfield(track);
+  group.userData.heightfield = heightfield;
+  group.add(heightfield.createMesh(), createScattering(heightfield));
+  group.add(
+    ribbon(
+      track,
+      -track.info.width / 2 - 4,
+      track.info.width / 2 + 4,
+      groundMat,
+      -0.08,
+    ),
+  );
+  const asphaltTexture = roadTexture();
   const asphalt = new T.MeshStandardMaterial({
-    map: roadTexture(),
+    map: asphaltTexture,
+    bumpMap: asphaltTexture,
+    bumpScale: 0.035,
     roughness: 0.96,
     metalness: 0.03,
   });
@@ -156,42 +166,6 @@ export function createTrackEnvironment(track: Track) {
   instances(new T.BoxGeometry(), red, curbsB, group);
   instances(new T.BoxGeometry(), rail, rails, group);
   instances(new T.BoxGeometry(), dark, posts, group);
-  // Seeded woodland and individually varied silhouettes, instanced in four batches.
-  for (let i = 0; i < 580; i++) {
-    const p = track.at(rng()),
-      side = rng() > 0.5 ? 1 : -1,
-      dist = 18 + rng() * 115,
-      x = p.position.x + p.normal.x * dist * side,
-      z = p.position.z + p.normal.z * dist * side;
-    const near = track.nearest(x, z);
-    if (Math.abs(near.distance) < track.info.width / 2 + 9 || (coast && x > 80))
-      continue;
-    const y = dist < 80 ? p.position.y - 0.4 : -12;
-    const h = 4 + rng() * 9;
-    trunks.push({
-      p: new T.Vector3(x, y + h * 0.3, z),
-      s: new T.Vector3(0.25, h * 0.6, 0.25),
-    });
-    crowns.push({
-      p: new T.Vector3(x, y + h * 0.75, z),
-      s: new T.Vector3(h * 0.45, h, h * 0.45),
-      r: rng() * 6,
-    });
-  }
-  if (!night) {
-    instances(
-      new T.CylinderGeometry(1, 1, 1, 5),
-      material(0x574d3d, 0, 0.9),
-      trunks,
-      group,
-    );
-    instances(
-      new T.ConeGeometry(1, 1, 7),
-      material(mountain ? 0x405c50 : 0x4c6748, 0, 0.92),
-      crowns,
-      group,
-    );
-  }
   const standMat = material(0x9aa4a1, 0.3, 0.65),
     seatMat = material(0x536960, 0.1, 0.65);
   for (let s = 0; s < 4; s++) {
@@ -320,25 +294,6 @@ export function createTrackEnvironment(track: Track) {
       );
       group.add(stripe);
     }
-  }
-  // Distant low-poly ridge LODs.
-  for (let i = 0; i < 32; i++) {
-    const a = (i / 32) * Math.PI * 2,
-      h = 80 + rng() * 220;
-    const lod = new T.LOD(),
-      mat = material(mountain ? 0x84918d : 0x87917e, 0, 1);
-    for (const [detail, dist] of [
-      [10, 0],
-      [5, 800],
-    ]) {
-      const ridge = new T.Mesh(
-        new T.ConeGeometry(150 + rng() * 100, h, detail),
-        mat,
-      );
-      lod.addLevel(ridge, dist);
-    }
-    lod.position.set(Math.sin(a) * 1100, h / 2 - 50, Math.cos(a) * 1100);
-    group.add(lod);
   }
   return group;
 }

@@ -2752,3 +2752,27 @@ kbd {
 .garage-specs {
   z-index: 1;
 }
+/* Keep the circuit picker scrollable above its footer on laptops and phones. */
+#ui.select {
+  display: flex;
+  flex-direction: column;
+}
+.select > .topbar {
+  flex-shrink: 0;
+}
+.select > .selection {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  overflow-y: auto;
+  padding-bottom: 28px;
+  scrollbar-width: thin;
+  scrollbar-color: #4d5d40 transparent;
+}
+.select > .page-footer {
+  position: relative;
+  left: auto;
+  right: auto;
+  margin: 0 5.5%;
+  flex-shrink: 0;
+}

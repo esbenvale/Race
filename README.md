@@ -20,6 +20,7 @@ npm test            # Headless simulation, collision, AI and race tests
 npm run test:e2e    # Browser tests, with the dev server already running
 npm run test:production # Production smoke + touch-release check; both servers running
 npm run test:pages  # Built dist/ at /Race/, no Vite server; run build first
+npm run test:graphics # Self-contained High/Low rendering browser checks
 ```
 
 `test:e2e` uses a Chromium binary distributed through npm, including its Linux runtime libraries. `CHROMIUM_PATH` overrides the browser, `GAME_URL` overrides the dev URL, and `SCREENSHOTS=1` captures screenshots under ignored `.artifacts/`. This suite uses a development-only telemetry hook; it is deliberately absent from production builds. Software WebGL in CI is substantially slower than native GPU rendering.
@@ -48,6 +49,8 @@ For another static host, publish `dist/` using HTTPS and adjust Vite’s `base` 
 | Pause / resume     | Escape / P    | Start                      |
 | Shift down / up    | Q / E         | Left / right bumper        |
 | Recover motorcycle | R             | On-screen recovery button  |
+
+**Assisted handling is the default.** Tap for a small correction, hold to bank deeper, and release to straighten up. Steering sensitivity is adjustable in Settings. Assisted mode reserves cornering grip by reducing throttle/brake demand (TC/ABS); it does not follow a racing line or add grip. Simulation mode removes these longitudinal assists. Steering release and reversal are faster than turn-in, and analog sticks use a deadzone with a progressive response. Throttle/brake input is ramped rather than instant. Braking takes priority over a held throttle, including on touch controls. Gamepad buttons have independent rising edges, and blocked gamepad permissions cannot interrupt keyboard/touch riding.
 
 Automatic transmission is the default. Enable manual in Settings. Three riding cameras are available: chase, close chase, and rider/cockpit. Mouse or touch-drag rotates the garage preview; scroll or pinch zooms.
 
@@ -102,22 +105,31 @@ src/
 - Roll dynamics with countersteering and a speed-dependent gyroscopic-stability approximation; contact-force-driven yaw. Visual steering alone does not turn the vehicle.
 - Combined longitudinal/lateral friction budget, lateral slip relaxation, asphalt/grass traction, load transfer, front/rear spring travel and damping, pitch, approximated axle unloading, engine torque curve, primary/final reduction, six-speed transmission, shift interruption, engine braking and aerodynamic drag.
 - Rapier dynamic chassis-to-chassis and chassis-to-guardrail contacts, friction, restitution and impact-triggered crashes. The dedicated ground/suspension model supplies vertical contact; this is **not** a general two-wheeled rigid-body solver.
-- Genuine `SkinnedMesh` / `Skeleton` rider parts, procedural torso/head/armor poses, two-bone arm/leg IK to grips/pegs, knee-out posture, braking and shifting poses. Crashes use procedural slide poses and eased upright recovery, not ragdolls or motion capture.
+- Connected hip/spine/arm/leg/head `SkinnedMesh` / `Skeleton` hierarchy with model-space targets converted to parent-local bone transforms, dt-based pose blending, tapered limb geometry, neck counter-rotation, two-bone IK to actual rotating/suspending grips and pegs, knee-out posture and a blended toe-shift pose. Crashes use procedural slide poses and eased upright recovery, not ragdolls or motion capture.
 - Curvature-preview braking, pursuit navigation, bounded adaptive skill, throttle/brake traction budgeting, traffic offsets and collision avoidance. AI uses the same vehicle solver and colliders as the player. There is no AI teleporting or privileged grip.
-- PBR / physical paint, PMREM image-based lighting from a generated room, ACES display transform, atmospheric gradient and distance fog, dynamic shadows, optional SSAO on High, subtle bloom, FXAA, speed-radial blur approximation and replay depth of field. Auto/Low bypass expensive postprocessing, cap resolution and disable shadow maps. Soft contact decals preserve grounding on Low.
+- Smooth sculpted fairings from densely subdivided cubic cross-sections, capped ends and recalculated normals, instead of coarse straight loft segments. This is model generation, **not an in-game sculpting editor**.
+- PBR / physical paint, PMREM image-based lighting, ACES display transform, sun/horizon atmospheric scattering approximation, asphalt bump detail, 1024/2048 dynamic shadow maps with correctly updated projection, optional SSAO, bloom, FXAA and replay depth of field.
+- **Volumetric single-scattering approximation on High:** sixteen world-space ray samples, preserved scene depth, height-varying density, a sun phase function and directional shadow-map visibility. This is not just a translucent light cone or a bloom effect.
+- **Camera-velocity motion blur:** current depth and previous/current view-projection matrices reproject samples with depth rejection. It replaces the old uniform radial smear. Camera cuts reset history, the DOM HUD is never blurred, and strength is adjustable to zero. There are no independent per-object motion vectors.
+- Shadows, volumetrics, particles and motion blur have persistent controls. Low skips postprocessing/dynamic shadows/grass and reduces terrain detail earlier; devices without floating-point color targets also fall back to Low; Auto can fall back to Low. Soft contact decals preserve grounding on Low.
 - Damped, look-ahead cameras with dynamic FOV and subtle lean inclination.
 - Web Audio engine harmonics, class-dependent firing cadence, RPM/load filtering, shift ticks, exhaust-like low harmonics, wind and friction noise. Audio is synthesized, not sampled from real engines.
-- GPU instancing for rails, curbs, trees and spectators; frustum culling; mountain LOD; bounded particle and replay pools; explicit geometry/material/texture disposal; async WASM startup; frame-rate profiling and automatic quality reduction.
+- **Heightmaps / tessellation:** deterministic CPU heightfields with road-safe shoulders, circuit-specific relief, slope/altitude vertex coloring, surface detail and 64 terrain LOD tiles. Geometry uses 24/8/4 subdivisions according to distance. This is adaptive pre-subdivided geometry, not hardware tessellation (which WebGL does not expose).
+- **Instancing / scattering:** seeded vegetation, rocks and wind-animated grass positioned on the heightfield, with slope, water and road exclusion; spatially tiled batches allow frustum culling instead of drawing an entire forest as one giant batch.
+- **Particles:** reusable pools for soft dust, tire smoke and impact sparks, plus 256 fading instanced skid marks. Physics slip/surface/crash/braking state drives emission. Particles are not spawned as disposable meshes.
+- GPU instancing for rails, curbs, trees and spectators; frustum culling; terrain LOD; bounded particle and replay pools; explicit geometry/material/texture disposal; async WASM startup; frame-rate profiling and automatic quality reduction.
 
 ### Scope and fidelity
 
-This is a complete local race loop and garage, but **not a photorealistic commercial racing simulator**. Geometry is original procedural art. Motorcycle dynamics are deliberately tractable approximations, not an experimentally calibrated tire/chassis model. Rider animation is procedural rather than a production character pipeline. There is no multiplayer, damage deformation, full ragdoll, wet-weather simulation, SSR, true volumetric light transport, temporal velocity-buffer motion blur, compressed KTX asset pipeline, sampled audio library, or persistent ghost racing. Large external textures are unnecessary here; small road/number/label/contact textures are generated at runtime. Environmental sound is represented by synthesized wind; there is no geographically recorded ambience. No online service or separate project is referenced or modified.
+This is a complete local race loop and garage, but **not a photorealistic commercial racing simulator**. Geometry is original procedural art. Motorcycle dynamics are deliberately tractable approximations, not an experimentally calibrated tire/chassis model. Rider animation is procedural rather than a production character pipeline. There is no multiplayer, damage deformation, full ragdoll, wet-weather simulation, SSR, multiple-scattering volumetric light transport, per-object velocity-buffer motion blur, compressed KTX asset pipeline, sampled audio library, or persistent ghost racing. Large external textures are unnecessary here; small road/number/label/contact textures are generated at runtime. Environmental sound is represented by synthesized wind; there is no geographically recorded ambience. No online service or separate project is referenced or modified.
 
 ## Verification
 
-**27 automated tests** cover:
+**51 automated tests** cover:
 
 - Engine/gear behavior, deterministic stepping, countersteering, force-driven cornering.
+- Steering release/reversal, render-rate-independent input smoothing, sensitivity, analog deadzones, assisted corner braking, sparse gamepad slots, independent button edges, blocked gamepad APIs and multi-touch ownership after cancellation/focus loss.
+- Heightfield reproducibility/relief, real tessellation density, terrain road clearance, tile-instanced scatter exclusion, smooth fairing geometry, rider hierarchy/grip positions, crash-pose reach, shared postprocessing depth and bounded particle/skid pools.
 - Measurable upgrade acceleration and stopping changes, off-road grip and load transfer.
 - All track closures, elevations, banking and nearest-point sampling.
 - Configuration sanitization, sequential checkpoints, invalid/reverse/shortcut laps, timing, ranking and replay restoration.
@@ -126,5 +138,7 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 - A five-bike Rapier AI grid completing a valid race (all five finished without crashes in the deterministic test).
 
 The Chromium browser suite checks WebGL startup, High rendering, real customization, performance tuning, saved builds, race movement/opponents, pause/settings, results/replays, persistence after reload, landscape touch press/cancel/release and browser error capture. It is desktop/touch-emulated verification, not a replacement for physical Android device testing or human handling evaluation.
+
+`npm run test:graphics` starts and closes its own Vite test server, renders the complete High pipeline, reads back the captured scene-depth buffer, and checks the live skeleton, 64 LOD tiles, thousands of instances and particle emission. It then tests Low fallback and individual effects disabled, capturing browser/WebGL errors. Set `SCREENSHOTS=1` to capture `.artifacts/graphics-high.png`. The Pages workflow runs it before deployment.
 
 GitHub Actions runs type checking, production compilation, simulation tests and dependency audit. The Pages workflow additionally tests the exact built files on a strict static server under `/Race/`, checks for missing JS/CSS, starts a race, pauses it, and exercises missing-module and startup-timeout error paths before deploying. The in-game Rider’s Guide includes the controls and basic cornering advice.

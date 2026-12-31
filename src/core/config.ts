@@ -117,6 +117,12 @@ export interface SavedData {
   volume: number;
   quality: string;
   manual: boolean;
+  handling: "Assisted" | "Simulation";
+  sensitivity: number;
+  motionBlur: number;
+  volumetrics: boolean;
+  shadows: boolean;
+  particles: boolean;
 }
 export function cleanBuild(raw: Partial<Build>): Build {
   const b = { ...DEFAULT_BUILD };
@@ -170,6 +176,12 @@ export function loadSave(): SavedData {
     volume: 0.5,
     quality: "Auto",
     manual: false,
+    handling: "Assisted",
+    sensitivity: 1,
+    motionBlur: 0.35,
+    volumetrics: true,
+    shadows: true,
+    particles: true,
   };
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
@@ -188,6 +200,13 @@ export function loadSave(): SavedData {
         ? s.quality
         : "Auto";
       fresh.manual = !!s.manual;
+      fresh.handling = s.handling === "Simulation" ? "Simulation" : "Assisted";
+      if (typeof s.sensitivity === "number" && Number.isFinite(s.sensitivity))
+        fresh.sensitivity = clamp(s.sensitivity, 0.5, 1.5);
+      if (typeof s.motionBlur === "number" && Number.isFinite(s.motionBlur))
+        fresh.motionBlur = clamp(s.motionBlur, 0, 1);
+      for (const key of ["volumetrics", "shadows", "particles"] as const)
+        if (typeof s[key] === "boolean") fresh[key] = s[key];
     }
   } catch {
     /* Corrupt or blocked storage: a fresh profile is safe. */

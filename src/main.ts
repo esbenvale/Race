@@ -69,9 +69,11 @@ class Game {
     this.graphics = new Graphics(
       document.querySelector<HTMLCanvasElement>("#scene")!,
     );
+    this.graphics.configure(this.save);
     this.graphics.setQuality(this.save.quality);
     this.audio.volume = this.save.volume;
-    this.graphics.scene.add(this.garage, this.effects.points);
+    this.input.sensitivity = this.save.sensitivity;
+    this.graphics.scene.add(this.garage, this.effects.group);
     this.ui.onAction = (a, v) => void this.action(a, v);
     this.ui.onBuild = (k, v) => this.changeBuild(k, v);
     this.input.onAction = (a) => void this.action(a);
@@ -221,10 +223,14 @@ class Game {
       return;
     }
     if (action === "setting") {
-      const k = value.key as "quality" | "volume" | "manual";
+      const k = value.key as keyof typeof this.save;
       (this.save as any)[k] = value.value;
       if (k === "quality") this.graphics.setQuality(value.value);
       if (k === "volume") this.audio.volume = value.value;
+      this.input.sensitivity = this.save.sensitivity;
+      this.graphics.configure(this.save);
+      this.effects.group.visible = this.save.particles;
+      if (!this.save.particles) this.effects.clear();
       this.saveProfile();
       return;
     }
@@ -335,6 +341,7 @@ class Game {
   }
   pause() {
     if (!this.running) return;
+    this.control = { ...NO_INPUT };
     this.running = false;
     this.input.clear();
     this.show("pause");
@@ -360,6 +367,7 @@ class Game {
     if (this.environment) this.environment.visible = false;
     this.models.forEach((m) => (m.root.visible = false));
     this.effects.clear();
+    this.effects.group.visible = this.save.particles;
     this.preview.root.visible = true;
     this.garage.visible = true;
     this.graphics.garage();
@@ -449,6 +457,7 @@ class Game {
             new RacerAI(bike, 0.88 - i * 0.024, 0.8 - i * 0.05, names[i]),
           );
       }
+      this.graphics.applySceneQuality(this.environment!);
       this.collision.setup(this.track, this.bikes);
       this.graphics.race(this.track.info.sky, this.track.info.id === "metro");
       this.time = 0;
@@ -457,6 +466,7 @@ class Game {
       this.control = { ...NO_INPUT };
       this.input.clear();
       this.effects.clear();
+      this.effects.group.visible = this.save.particles;
       this.replay = new Replay(this.bikes.length);
       this.replaying = false;
       this.hudTimer = 1;
@@ -624,10 +634,13 @@ class Game {
         this.replayTime += dt;
         if (this.replayTime > this.replay.count / 20) this.replayTime = 0;
         this.replay.apply(this.replayTime, this.bikes);
-        this.models.forEach((m, i) => m.animate(this.bikes[i], 1));
+        this.models.forEach((m, i) => m.animate(this.bikes[i], 1, 0, dt));
         this.graphics.raceCamera(this.bikes[0], dt, true);
       } else if (this.running) {
+        const pendingShift = this.control.shift;
         this.control = this.input.sample(dt);
+        this.control.shift ||= pendingShift;
+        this.control.assisted = this.save.handling === "Assisted";
         this.accumulator += dt;
         let steps = 0;
         while (this.accumulator >= 1 / 120 && steps++ < 10 && this.running) {
@@ -636,16 +649,17 @@ class Game {
         }
         const alpha = clamp(this.accumulator / (1 / 120), 0, 1);
         this.models.forEach((m, i) => {
-          m.animate(this.bikes[i], alpha, i === 0 ? this.control.brake : 0);
+          m.animate(this.bikes[i], alpha, i === 0 ? this.control.brake : 0, dt);
           m.rider.group.visible = !(i === 0 && this.graphics.cameraMode === 2);
         });
         this.graphics.raceCamera(this.bikes[0], dt);
         const road = this.track.nearest(this.bikes[0].x, this.bikes[0].z);
-        this.effects.update(
-          dt,
-          this.bikes[0],
-          Math.abs(road.distance) > this.track.info.width / 2,
-        );
+        if (this.save.particles)
+          this.effects.update(
+            dt,
+            this.bikes[0],
+            Math.abs(road.distance) > this.track.info.width / 2,
+          );
         this.hudTimer += dt;
         if (this.hudTimer > 0.06 && this.running) {
           this.hudTimer = 0;
@@ -666,7 +680,7 @@ class Game {
               manual: this.save.manual,
               mode: this.mode,
             },
-            this.control.throttle,
+            this.control.brake > 0.05 ? 0 : this.control.throttle,
             this.control.brake,
           );
         }
@@ -679,11 +693,19 @@ class Game {
       }
       if (!worldActive) {
         this.graphics.garageCamera(dt, this.ui.screen !== "garage");
-        this.preview.rider.pose(Math.sin(now * 0.0003) * 0.025, 0, 0, 0, 0);
+        this.preview.rider.pose(
+          Math.sin(now * 0.0003) * 0.025,
+          0,
+          0,
+          0,
+          0,
+          0,
+          dt,
+        );
       }
       this.audio.update(
         this.bikes[0] || null,
-        this.control.throttle,
+        this.control.brake > 0.05 ? 0 : this.control.throttle,
         this.running,
       );
       this.graphics.draw(rawDt);
