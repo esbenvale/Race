@@ -2,6 +2,14 @@
 
 A playable single-player WebGL motorcycle racing game, built in the repository root with **Three.js, TypeScript, Rapier 3D, and Vite**. Original procedural motorcycles, skeletal riders, circuits, textures, garage, and synthesized audio are included as source; no paid assets, accounts, API keys, or external asset services are needed.
 
+## Rider / motorcycle realism update
+
+- Continuous two-bone-weighted sleeves and trouser legs deform at elbows/knees without separating into ball joints. IK still pins gloved hands to steering bars; fingers wrap the grips. Added boot protectors/flex panels, a full-face helmet with a real visor opening, inset face/lining, hinge pivots, vents and shaped spoiler.
+- ambientCG Leather001 photographic color/OpenGL-normal/roughness maps give suits, gloves and boots fine grain. Dye customization remains intact; materials stay dielectric and matte instead of chrome. Maps are shared by active riders and released by the final owner. Pinned provenance/hashes are in `public/assets/TEXTURES.json`.
+- Revised class-specific fairings have beveled edges and open cooling ducts. Wheels use profiled front/rear carcasses, rim barrels/lips, split spokes and genuinely through-drilled floating rotors. Road/Sport use recessed normal-map tread; Slick omits those grooves.
+- Added a toothed rear sprocket, individual chain links/rollers, continuous helical shock spring, cast engine covers/bolts, radiator fins, coolant hose, curved headers, radial calipers, fork seals, rearsets and steering-mounted hand levers/switchgear.
+- First-person masking preserves forearms/gloves and instruments. PC/mobile use identical geometry and maps; world streaming is unchanged. These remain original procedural meshes, not scanned people/motorcycles or a photorealism claim. Physical-device performance remains unverified.
+
 ## v1.4.1 — speed feedback, rider-eye cockpit and photographic PBR rendering
 
 - **Speed sensation:** progressive 56–79° chase / 70–90° rider-eye field of view, closer/lower chase framing at speed, gentle acceleration/braking load movement, millimetre-scale high-speed vibration, camera-velocity blur, and stronger velocity-dependent wind audio. The central road stays readable; the Speed sensation slider removes extra velocity/load movement at zero. Physics speed and steering are not faked to create the effect.

@@ -62,6 +62,34 @@ try {
       return { bike, names, vertices };
     }, bike);
     assert(design.names.some((n) => n.includes(bike)));
+    for (const name of [
+      "Through-drilled stainless brake rotor",
+      "Steel drive-chain link plates",
+      "Continuous rear suspension coil",
+      "Recessed optical visor",
+    ])
+      assert(design.names.includes(name), `${bike}: missing ${name}`);
+    const garment = await page.evaluate(
+      () =>
+        window.__RACE__.preview.rider.parts.filter(
+          (p) => p.userData.continuousGarment,
+        ).length,
+    );
+    assert.equal(garment, 8);
+    await page.waitForFunction(() => {
+      let ready = true;
+      window.__RACE__.preview.root.traverse((o) => {
+        for (const m of Array.isArray(o.material) ? o.material : [o.material])
+          for (const t of [m?.map, m?.normalMap, m?.roughnessMap])
+            if (
+              t?.image instanceof HTMLImageElement &&
+              (!t.image.complete || !t.image.naturalWidth)
+            )
+              ready = false;
+      });
+      return ready;
+    });
+    await page.evaluate(() => window.__RACE__.graphics.draw(0.016));
     designs.push(design);
     if (process.env.SCREENSHOTS)
       await page.screenshot({
@@ -72,6 +100,54 @@ try {
   console.log(
     "PASS distinct bike silhouettes/headlamp/frame/cockpit geometry",
     designs.map(({ bike, vertices }) => ({ bike, vertices })),
+  );
+  // Touch/mobile runs the same model constructors and photographic surfaces.
+  const mobile = await browser.newContext({
+    viewport: { width: 844, height: 390 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const touch = await mobile.newPage();
+  touch.on("pageerror", (e) => errors.push(e.message));
+  await touch.addInitScript(() =>
+    localStorage.setItem(
+      "race-garage-v1",
+      JSON.stringify({
+        version: 1,
+        current: { bike: "Superbike" },
+        quality: "Low",
+        volume: 0,
+        reflections: false,
+      }),
+    ),
+  );
+  await touch.goto(
+    `http://127.0.0.1:${server.httpServer.address().port}/Race/`,
+  );
+  await touch.waitForFunction(() => !!window.__RACE__?.graphics.hdrEnvironment);
+  const mobileModel = await touch.evaluate(() => {
+    const g = window.__RACE__;
+    g.disposed = true;
+    let vertices = 0;
+    g.preview.root.traverse((o) => {
+      if (o.isMesh) vertices += o.geometry.attributes.position.count;
+    });
+    const leather = g.preview.root.getObjectByName(
+      "Tailored leather torso",
+    ).material;
+    return {
+      vertices,
+      normal: !!leather.normalMap,
+      roughness: !!leather.roughnessMap,
+      color: !!leather.map,
+    };
+  });
+  assert.equal(mobileModel.vertices, designs[0].vertices);
+  assert(mobileModel.normal && mobileModel.roughness && mobileModel.color);
+  await mobile.close();
+  console.log(
+    "PASS deformed rider garments, true mechanical geometry, complete leather PBR and identical mobile/desktop models",
+    mobileModel,
   );
   await page.evaluate(() => {
     const g = window.__RACE__;
@@ -167,6 +243,27 @@ try {
   assert.equal(await page.locator("#hud-speed-unit").textContent(), "MPH");
   if (process.env.SCREENSHOTS)
     await page.screenshot({ path: ".artifacts/v14-cockpit.png" });
+  if (process.env.SCREENSHOTS) {
+    await page.evaluate(() => {
+      const g = window.__RACE__;
+      g.models[0].setFirstPerson(false);
+      g.graphics.cameraMode = 1;
+      g.graphics.cameraHeadingReady = false;
+      g.graphics.raceCamera(g.bikes[0], 1);
+      g.graphics.draw(0.016);
+    });
+    await page.screenshot({ path: ".artifacts/realism-chase.png" });
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.evaluate(() => {
+      const g = window.__RACE__;
+      g.models[0].setFirstPerson(true);
+      g.graphics.cameraMode = 2;
+      g.graphics.cameraHeadingReady = false;
+      g.graphics.raceCamera(g.bikes[0], 1);
+      g.graphics.draw(0.016);
+    });
+    await page.screenshot({ path: ".artifacts/realism-mobile-cockpit.png" });
+  }
   // Full shader pipeline, SSR and PBR at a bounded readback resolution.
   await page.setViewportSize({ width: 480, height: 320 });
   await page.evaluate(() => {

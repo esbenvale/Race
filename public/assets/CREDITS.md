@@ -44,3 +44,12 @@ Original license pages: https://docs.ambientcg.com/license/ and https://polyhave
 ## Important provenance distinction
 
 The trees and rocks in this release have **procedural meshes with photographic/PBR textures**. They are **not claimed to be photoscanned meshes**. No unlicensed web photos, fake scan labels, or AI-generated images are included. Genuine photogrammetry tree/rock models remain outside this release until appropriately licensed source meshes are selected.
+
+## Rider leather — photographic 1K PBR
+
+- Original: [Leather001](https://ambientcg.com/a/Leather001), ambientCG, CC0-1.0.
+- Distribution: https://github.com/zuujis-cc0/ambientcg-materials-leather/tree/424dd18a8f2ae7505f1059bb915ae13967f8cc3c/Leather001/1K-JPG
+- Unmodified color, OpenGL normal and roughness files renamed `rider/leather-{color,normal,roughness}.jpg`. All three hashes checked against the mirror's manifest; revisions and hashes are in `TEXTURES.json`.
+- Color is sampled as sRGB and its grain modulates the selected suit/glove/boot dye, preserving customization. Linear normal/roughness provide the surface detail. Roughness is remapped to a matte leather range rather than chrome.
+- These maps are shared by reference across active riders, requested only when a rider is created, and released by the final vehicle owner. The same meshes and maps are used on PC/mobile.
+- Motorcycle and rider meshes are original procedural geometry, **not** purchased, scanned or photographic models. Tire grooves and carbon weave remain generated detail; paint uses HDR-lit physical clearcoat.
