@@ -32,6 +32,7 @@ jobs:
       - run: npm run test:pages
       - run: npm run test:graphics
       - run: npm run test:visuals
+      - run: npm run test:rigs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -116,6 +116,7 @@ export interface SavedData {
   builds: Build[];
   bests: Record<string, number>;
   volume: number;
+  muted: boolean;
   quality: string;
   manual: boolean;
   handling: "Assisted" | "Simulation";
@@ -180,6 +181,7 @@ export function loadSave(): SavedData {
     builds: [],
     bests: {},
     volume: 0.5,
+    muted: false,
     quality: "Auto",
     manual: false,
     handling: "Assisted",
@@ -222,6 +224,7 @@ export function loadSave(): SavedData {
       if (typeof s.motionBlur === "number" && Number.isFinite(s.motionBlur))
         fresh.motionBlur = clamp(s.motionBlur, 0, 1);
       for (const key of [
+        "muted",
         "volumetrics",
         "shadows",
         "particles",

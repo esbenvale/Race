@@ -1,3 +1,5 @@
+import { CrashRig } from "./CrashRig";
+import { SuspensionRig } from "./SuspensionRig";
 import { addMechanicalDetails } from "./MechanicalDetails";
 import {
   tireCarcass,
@@ -696,10 +698,18 @@ export class BikeModel {
   swingarm = new T.Group();
   suspension = new T.Group();
   materials: T.Material[] = [];
+  suspensionRig!: SuspensionRig;
+  crashRig = new CrashRig();
+  groundHeight: (x: number, z: number) => number = () => this.root.position.y;
+  private crashLocal = Array.from({ length: 15 }, () => new T.Vector3());
+  private crashInverse = new T.Matrix4();
+  private crashAxis = new T.Vector3();
+  private previousCrashTime = 0;
   instrumentCanvas = document.createElement("canvas");
   instrumentTexture!: T.CanvasTexture;
   cockpitGlass!: T.MeshPhysicalMaterial;
   setFirstPerson(active: boolean) {
+    active = active && !this.crashRig.active;
     this.rider.group.visible = true;
     for (const part of this.rider.parts)
       part.visible = !active || [3, 4, 9, 10].includes(part.userData.riderBone);
@@ -747,6 +757,7 @@ export class BikeModel {
   ) {
     this.root.add(this.leanGroup);
     const g = this.leanGroup;
+    this.suspensionRig = new SuspensionRig(this.front, this.swingarm);
     const shadowCanvas = document.createElement("canvas");
     shadowCanvas.width = shadowCanvas.height = 64;
     const sc = shadowCanvas.getContext("2d")!;
@@ -904,7 +915,7 @@ export class BikeModel {
           caliper,
         ),
       );
-      this.front.add(
+      this.suspensionRig.sliders.add(
         tube(
           [side * 0.13, 0.335, 0.74],
           [side * 0.13, 1.09, 0.46],
@@ -924,17 +935,17 @@ export class BikeModel {
     g.add(this.swingarm);
     g.add(ellipsoid(0.205, 0.22, 0.24, carbon, 0, 0.56, -0.02));
 
-    g.add(tube([0, 0.6, -0.3], [0, 0.9, -0.52], 0.032, caliper));
-    const shock = new T.Group();
-    shock.position.set(0, 0.62, -0.32);
-    shock.rotation.x = -0.52;
+    const shock = this.suspensionRig.shock;
     const spring = new T.Mesh(
       new T.TubeGeometry(new CoilCurve(), 192, 0.007, 8, false),
       caliper,
     );
     spring.name = "Continuous rear suspension coil";
-    shock.add(spring);
-    shock.add(tube([0, 0, 0], [0, 0.26, 0], 0.018, silver));
+    this.suspensionRig.spring.add(spring);
+    const shaft = tube([0, 0, 0], [0, 0.26, 0], 0.014, silver);
+    this.suspensionRig.shaft.add(shaft);
+    const damper = tube([0, 0.15, 0], [0, 0.26, 0], 0.026, black);
+    this.suspensionRig.spring.add(damper);
     g.add(shock);
     const naked = build.bike === "Naked",
       sport = build.bike === "Supersport";
@@ -1425,6 +1436,19 @@ export class BikeModel {
       caliper,
       rubber,
     });
+    for (const child of [...this.front.children]) {
+      if (child !== this.suspensionRig.sliders && child.position.y < 0.69)
+        this.suspensionRig.sliders.add(child);
+    }
+    for (const name of [
+      "Steel drive-chain link plates",
+      "Drive-chain rollers",
+    ]) {
+      const chain = g.getObjectByName(name);
+      if (chain) this.swingarm.add(chain);
+    }
+    this.suspensionRig.rebaseRear();
+    this.suspensionRig.update(0.04, 0.04);
     this.root.userData.design = build.bike;
     this.rider = new Rider(build);
     if (rider) g.add(this.rider.group);
@@ -1452,22 +1476,77 @@ export class BikeModel {
       b.recoveryLean * (b.recoveryTime / 0.65) ** 2;
     this.leanGroup.rotation.x = -lerp(p.pitch, b.pitch, alpha);
     this.front.rotation.y = b.steering;
-    this.front.position.y = 0.04 - b.frontCompression;
-    this.swingarm.rotation.x = (b.rearCompression - 0.04) * 1.1;
+    this.front.position.y = 0;
+    this.suspensionRig.update(b.frontCompression, b.rearCompression);
     this.frontWheel.rotation.x = b.wheelSpin;
     this.rearWheel.rotation.x = b.wheelSpin;
-    this.frontWheel.position.y = 0.33;
-    this.rearWheel.position.y = 0.37 - b.rearCompression;
-    this.rider.pose(
-      b.lean,
-      b.steering,
-      inputBrake,
-      b.speed,
-      b.shiftTime,
-      b.crashed ? b.crashTime : 0,
-      dt,
-      this.front.position.y,
-    );
+    if (b.crashed) {
+      if (b.crashTime < this.previousCrashTime) this.crashRig.reset();
+      this.previousCrashTime = b.crashTime;
+      if (!this.crashRig.active) {
+        // Seed from the last riding pose, before the chassis has fallen over.
+        this.leanGroup.rotation.z = lerp(p.lean, b.lean, alpha);
+        this.root.updateMatrixWorld(true);
+        this.crashRig.start(
+          this.rider.bones,
+          b.crashSpeed || b.speed,
+          b.heading,
+          b.lean >= 0 ? 1 : -1,
+        );
+      }
+      const t = b.crashTime;
+      this.leanGroup.rotation.z =
+        b.lean + Math.sin(t * 17) * 0.15 * Math.exp(-t * 2);
+      this.leanGroup.rotation.y = Math.sin(t * 6) * 0.18 * Math.exp(-t * 1.4);
+      this.leanGroup.position.y =
+        0.12 * Math.min(1, t * 6) +
+        Math.abs(Math.sin(t * 13)) * 0.06 * Math.exp(-t * 2);
+      this.crashRig.update(dt, this.groundHeight);
+      this.root.updateMatrixWorld(true);
+      this.crashInverse.copy(this.rider.group.matrixWorld).invert();
+      for (let i = 0; i < 15; i++)
+        this.crashLocal[i]
+          .copy(this.crashRig.points[i])
+          .applyMatrix4(this.crashInverse);
+      const r = this.rider,
+        q = this.crashLocal;
+      r.bone(0, q[0]);
+      r.bone(1, q[0], q[1]);
+      this.crashAxis
+        .copy(q[1])
+        .sub(q[0])
+        .normalize()
+        .multiplyScalar(0.16)
+        .add(q[14]);
+      r.bone(14, q[14], this.crashAxis);
+      for (const k of [2, 5, 8, 11]) {
+        r.bone(k, q[k], q[k + 1]);
+        r.bone(k + 1, q[k + 1], q[k + 2]);
+        this.crashAxis
+          .copy(q[k + 2])
+          .sub(q[k + 1])
+          .normalize()
+          .multiplyScalar(0.1)
+          .add(q[k + 2]);
+        r.bone(k + 2, q[k + 2], this.crashAxis);
+      }
+    } else {
+      this.crashRig.reset();
+      this.previousCrashTime = 0;
+      this.leanGroup.position.y =
+        -(this.suspensionRig.frontTravel + this.suspensionRig.rearTravel) * 0.5;
+      this.leanGroup.rotation.y = 0;
+      this.rider.pose(
+        b.lean,
+        b.steering,
+        inputBrake,
+        b.speed,
+        b.shiftTime,
+        0,
+        dt,
+        0,
+      );
+    }
   }
   private disposed = false;
   dispose() {
@@ -1478,6 +1557,7 @@ export class BikeModel {
       textures = new Set<T.Texture>();
     const collect = (o: T.Object3D) => {
       if (o instanceof T.Mesh) {
+        if (o instanceof T.InstancedMesh) o.dispose();
         geos.add(o.geometry);
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
           mats.add(m);

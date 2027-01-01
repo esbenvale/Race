@@ -39,6 +39,27 @@ export class Motorcycle {
   wheelSpin = 0;
   frontCompression = 0.04;
   rearCompression = 0.04;
+  frontCompressionVelocity = 0;
+  rearCompressionVelocity = 0;
+  impactSequence = 0;
+  impactStrength = 0;
+  crashSequence = 0;
+  crashSpeed = 0;
+  impactCooldown = 0;
+  reportImpact(strength: number) {
+    if (this.impactCooldown > 0 || strength < 1.5) return;
+    this.impactSequence++;
+    this.impactStrength = clamp(strength, 0, 80);
+    this.impactCooldown = 0.18;
+  }
+  crash(speed = this.speed) {
+    if (this.crashed) return;
+    this.crashed = true;
+    this.crashTime = 0;
+    this.crashSpeed = Math.max(speed, 2);
+    this.crashSequence++;
+    this.reportImpact(this.crashSpeed);
+  }
   slip = 0;
   crashed = false;
   crashTime = 0;
@@ -60,6 +81,10 @@ export class Motorcycle {
     this.heading = heading;
     this.speed = 0;
     this.frontCompression = this.rearCompression = 0.04;
+    this.frontCompressionVelocity = this.rearCompressionVelocity = 0;
+    this.impactCooldown = 0;
+    this.impactStrength = 0;
+    this.crashSpeed = 0;
     this.recoveryTime = 0;
     this.recoveryLean = 0;
     this.sideSpeed = this.oversteer = this.counterSteer = 0;
@@ -105,6 +130,7 @@ export class Motorcycle {
     manual = false,
   ) {
     this.snapshot();
+    this.impactCooldown = Math.max(0, this.impactCooldown - dt);
     if (this.recoveryTime > 0) {
       this.recoveryTime = Math.max(0, this.recoveryTime - dt);
       this.speed = 0;
@@ -114,6 +140,8 @@ export class Motorcycle {
     const g = 9.81;
     if (this.crashed) {
       this.crashTime += dt;
+      this.rpm = damp(this.rpm, this.spec.idle, 5, dt);
+      this.wheelSpin += (this.speed / 0.315) * dt;
       this.speed = damp(this.speed, 0, 1.8, dt);
       this.lean = damp(this.lean, this.lean >= 0 ? 1.45 : -1.45, 7, dt);
       this.x += Math.sin(this.heading) * this.speed * dt;
@@ -256,17 +284,44 @@ export class Motorcycle {
       rearLoad = s.mass * g * 0.51 + transfer;
     this.frontLoad = Math.max(0, frontLoad);
     this.rearLoad = Math.max(0, rearLoad);
-    this.frontCompression = damp(
+    // Axle spring/damper dynamics retain velocity. Small spatial road inputs
+    // excite travel; off-road roughness is stronger, without changing steering.
+    const bump = (x: number, z: number) =>
+      Math.sin(x * 1.7 + z * 1.2) *
+      Math.sin(z * 2.3 - x * 0.8) *
+      (offroad ? 0.012 : 0.0012) *
+      clamp(v / 5, 0, 1);
+    const fx = this.x + Math.sin(this.heading) * 0.73,
+      fz = this.z + Math.cos(this.heading) * 0.73;
+    const rx = this.x - Math.sin(this.heading) * 0.7,
+      rz = this.z - Math.cos(this.heading) * 0.7;
+    const integrate = (
+      compression: number,
+      velocity: number,
+      load: number,
+      input: number,
+    ) => {
+      const mass = s.mass * 0.5,
+        target = clamp(load / s.spring + input, 0, 0.13);
+      velocity +=
+        (((target - compression) * s.spring - velocity * s.damping) / mass) *
+        dt;
+      const next = clamp(compression + velocity * dt, 0, 0.13);
+      if ((next === 0 && velocity < 0) || (next === 0.13 && velocity > 0))
+        velocity = 0;
+      return [next, velocity];
+    };
+    [this.frontCompression, this.frontCompressionVelocity] = integrate(
       this.frontCompression,
-      clamp(frontLoad / s.spring, 0, 0.13),
-      s.damping / 350,
-      dt,
+      this.frontCompressionVelocity,
+      this.frontLoad,
+      bump(fx, fz),
     );
-    this.rearCompression = damp(
+    [this.rearCompression, this.rearCompressionVelocity] = integrate(
       this.rearCompression,
-      clamp(rearLoad / s.spring, 0, 0.13),
-      s.damping / 350,
-      dt,
+      this.rearCompressionVelocity,
+      this.rearLoad,
+      bump(rx, rz),
     );
     const wheelie =
       (Math.max(0, transfer - s.mass * g * 0.49) / (s.mass * g)) * 0.7;
@@ -292,8 +347,7 @@ export class Motorcycle {
       (this.slideTime > 0.65 && Math.abs(this.lean) > 0.45) ||
       (Math.abs(this.lean) > 1.23 && v > 10)
     ) {
-      this.crashed = true;
-      this.crashTime = 0;
+      this.crash();
     }
   }
 }

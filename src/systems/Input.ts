@@ -23,6 +23,7 @@ export class Input {
       )
         e.preventDefault();
       if (!this.keys.has(e.code)) {
+        if (e.code === "KeyM") this.onAction("mute");
         if (e.code === "KeyC") this.onAction("camera");
         if (e.code === "Escape" || e.code === "KeyP") this.onAction("pause");
         if (e.code === "KeyR") this.onAction("reset");
