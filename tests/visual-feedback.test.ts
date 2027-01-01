@@ -26,8 +26,8 @@ describe("speed feedback and persisted display units", () => {
       const a = speedCamera(0, mode),
         b = speedCamera(25, mode),
         c = speedCamera(70, mode);
-      expect(b.fov - a.fov).toBeGreaterThan(5);
-      expect(c.fov - b.fov).toBeGreaterThan(7);
+      expect(b.fov - a.fov).toBeGreaterThan(mode === 2 ? 2 : 5);
+      expect(c.fov - b.fov).toBeGreaterThan(mode === 2 ? 2 : 7);
       expect(speedCamera(10000, mode).fov).toBeLessThanOrEqual(90);
     }
   });

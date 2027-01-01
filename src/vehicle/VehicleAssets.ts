@@ -24,6 +24,16 @@ export function vehicleTexture(path: string, repeat = 1): T.Texture | null {
   entry.owners++;
   return entry.texture;
 }
+/** Imported GLTF textures share the same final-owner disposal contract. */
+export function retainExternalVehicleTexture(texture: T.Texture) {
+  let key = keys.get(texture);
+  if (!key) {
+    key = `imported:${texture.uuid}`;
+    keys.set(texture, key);
+    textures.set(key, { texture, owners: 0 });
+  }
+  textures.get(key)!.owners++;
+}
 export function releaseVehicleTexture(texture: T.Texture) {
   const key = keys.get(texture);
   if (!key) return false;

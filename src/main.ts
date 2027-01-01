@@ -628,9 +628,12 @@ class Game {
         this.environment!,
         this.routeEvents,
       );
-      for (const model of this.models)
+      for (const model of this.models) {
         model.groundHeight = (x, z) =>
           this.collision.ground?.height(x, z) ?? this.bikes[0].y;
+        model.riderContact = (p, r) =>
+          this.collision.sceneryContacts?.project(p, r) ?? false;
+      }
       this.graphics.race(
         this.track.info.sky,
         this.track.info.id === "metro",
@@ -680,6 +683,7 @@ class Game {
       p.position.y,
       p.position.z,
       Math.atan2(p.tangent.x, p.tangent.z),
+      true,
     );
     b.speed = speed;
     b.recoveryTime = 0.65;
@@ -876,6 +880,7 @@ class Game {
           this.bikes[this.replayFocus],
           dt,
           this.replayCamera === "Orbit",
+          this.models[this.replayFocus].viewPose,
         );
         this.ui.replayHUD(
           this.replayClock,
@@ -900,7 +905,12 @@ class Game {
           m.setFirstPerson(i === 0 && this.graphics.cameraMode === 2);
           m.updateInstruments(this.bikes[i], this.save.speedUnit);
         });
-        this.graphics.raceCamera(this.bikes[0], dt);
+        this.graphics.raceCamera(
+          this.bikes[0],
+          dt,
+          false,
+          this.models[0].viewPose,
+        );
         const road = this.track.nearest(this.bikes[0].x, this.bikes[0].z);
         if (this.save.particles)
           this.effects.update(
@@ -941,6 +951,7 @@ class Game {
           this.bikes[0],
           dt,
           this.ui.screen === "results",
+          this.models[0].viewPose,
         );
       }
       if (!worldActive) {

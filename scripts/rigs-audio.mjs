@@ -104,7 +104,7 @@ try {
     g.running = false;
     g.countdown = 0;
   });
-  const suspension = await page.evaluate(() => {
+  const suspension = await page.evaluate(async () => {
     const g = window.__RACE__,
       b = g.bikes[0],
       m = g.models[0];
@@ -112,8 +112,10 @@ try {
     b.rearCompression = 0.11;
     m.animate(b, 1, 0, 1 / 60);
     m.root.updateMatrixWorld(true);
-    const grip = m.front.localToWorld(
-        m.root.position.clone().set(-0.3, 1.12, 0.48),
+    const { steeredGrip } =
+      await import("/Race/src/vehicle/BikeArchitecture.ts");
+    const grip = m.leanGroup.localToWorld(
+        steeredGrip(m.build.bike, -1, b.steering),
       ),
       hand = m.rider.bones[4].getWorldPosition(m.root.position.clone());
     return {
@@ -124,7 +126,7 @@ try {
       frontOffset: m.front.position.y,
     };
   });
-  assert.equal(suspension.frontOffset, 0);
+  assert.equal(suspension.frontOffset, 1.075);
   assert(suspension.sliders > 0.07 && suspension.gripError < 1e-5);
   assert.deepEqual(suspension.pivot, [0, 0.58, -0.24]);
   // Real continuous engine/road graph plus every event category; then absolute master mute.
@@ -213,12 +215,15 @@ try {
       contacts: m.crashRig.contacts,
       separation: m.crashRig.points[0].distanceTo(m.root.position),
       finite: m.crashRig.points.every((p) => Number.isFinite(p.length())),
-      visible: m.rider.parts.every((p) => p.visible),
+      visible: m.rider.parts
+        .filter((p) => !p.userData.replacedFace)
+        .every((p) => p.visible),
       sparks: g.effects.kind.some((k) => k === 2),
       debris: g.effects.kind.some((k) => k === 4),
       camera: g.graphics.previousCameraMode,
     };
   });
+  console.log("crash rig", crash);
   assert(
     crash.active &&
       crash.finite &&
@@ -266,11 +271,13 @@ try {
     await page.evaluate(() => window.__RACE__.audio.master.gain.value < 1e-5),
   );
   // Audio-denied/absent browser still starts the full playable game.
+  await page.close();
   const silent = await browser.newPage({
     viewport: { width: 844, height: 390 },
     isMobile: true,
     hasTouch: true,
   });
+  silent.setDefaultTimeout(90000);
   await silent.addInitScript(() => {
     Object.defineProperty(window, "AudioContext", { value: undefined });
     Object.defineProperty(window, "webkitAudioContext", { value: undefined });

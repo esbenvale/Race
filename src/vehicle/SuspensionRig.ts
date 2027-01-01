@@ -14,6 +14,7 @@ export class SuspensionRig {
   private lower = new T.Vector3(0, 0.63, -0.32);
   private position = new T.Vector3();
   private axis = new T.Vector3();
+  readonly frontBase = new T.Vector3();
   frontTravel = 0;
   rearTravel = 0;
   shockLength = 0;
@@ -37,7 +38,9 @@ export class SuspensionRig {
     this.frontTravel = clamp(frontCompression, 0, 0.13) - 0.04;
     this.rearTravel = clamp(rearCompression, 0, 0.13) - 0.04;
     // Sliding follows the fork rake, not a translation of the bars/triple clamps.
-    this.sliders.position.set(0, this.frontTravel, -this.frontTravel * 0.38);
+    this.sliders.position
+      .copy(this.frontBase)
+      .add(this.axis.set(0, this.frontTravel, -this.frontTravel * 0.38));
     const restZ = -0.71 - this.rearPivot.z,
       restY = 0.335 - this.rearPivot.y;
     const radius = Math.hypot(restZ, restY);

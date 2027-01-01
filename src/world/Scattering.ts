@@ -282,6 +282,13 @@ export function createScattering(field: Heightfield, stream?: WorldStream) {
           if (kind === "trunk" || kind === "tree") fallbackTrees.push(mesh);
           if (kind === "stone") fallbackStones.push(mesh);
         }
+        chunk.userData.trunkColliders = realTrees.map((t) => ({
+          x: t.x,
+          y: t.y,
+          z: t.z,
+          radius: 0.14 + t.sy * 0.012,
+          height: t.sy * 0.55,
+        }));
         addNatureInstances(
           queue,
           chunk,

@@ -1,3 +1,4 @@
+import { steeredGrip } from "../src/vehicle/BikeArchitecture";
 import { describe, expect, it } from "vitest";
 import * as T from "three";
 import { Track, TRACKS } from "../src/world/Track";
@@ -91,9 +92,8 @@ describe("sculpted models and parented skeletal animation", () => {
     rider.pose(0.5, 0.2, 0.8, 35, 0);
     rider.group.updateMatrixWorld(true);
     const hand = rider.bones[4].getWorldPosition(new T.Vector3());
-    expect(hand.x).toBeCloseTo(-0.3 * Math.cos(0.2) + 0.48 * Math.sin(0.2), 5);
-    expect(hand.y).toBeCloseTo(1.12, 5);
-    expect(hand.z).toBeCloseTo(0.48 * Math.cos(0.2) + 0.3 * Math.sin(0.2), 5);
+    const grip = steeredGrip(DEFAULT_BUILD.bike, -1, 0.2);
+    expect(hand.distanceTo(grip)).toBeLessThan(1e-6);
     rider.skeleton.dispose();
   });
   it("crash pose releases the limbs instead of stretching to distant bars", () => {

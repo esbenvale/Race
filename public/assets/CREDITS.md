@@ -60,7 +60,7 @@ The nearby scenery now replaces its procedural loading fallback with actual impo
 
 ## Provenance distinction
 
-Trees and boulders above now use imported source geometry. Desert shrub/loading fallbacks, terrain, roads, urban structures, motorcycles and riders remain original procedural geometry. No proprietary racing-game assets, unlicensed photos, fake scan labels or AI-generated images are included. This asset update is not a claim of photorealism or commercial-game visual parity.
+Trees and boulders above now use imported source geometry. Desert shrub/loading fallbacks, terrain, roads, urban structures, motorcycles and riders remain primarily original procedural geometry, except for the imported head/caliper components below. No proprietary racing-game assets, unlicensed photos, fake scan labels or AI-generated images are included. This asset update is not a claim of photorealism or commercial-game visual parity.
 
 ## Rider leather — photographic 1K PBR
 
@@ -69,7 +69,7 @@ Trees and boulders above now use imported source geometry. Desert shrub/loading 
 - Unmodified color, OpenGL normal and roughness files renamed `rider/leather-{color,normal,roughness}.jpg`. All three hashes checked against the mirror's manifest; revisions and hashes are in `TEXTURES.json`.
 - Color is sampled as sRGB and its grain modulates the selected suit/glove/boot dye, preserving customization. Linear normal/roughness provide the surface detail. Roughness is remapped to a matte leather range rather than chrome.
 - These maps are shared by reference across active riders, requested only when a rider is created, and released by the final vehicle owner. The same meshes and maps are used on PC/mobile.
-- Motorcycle and rider meshes are original procedural geometry, **not** purchased, scanned or photographic models. Tire grooves and carbon weave remain generated detail; paint uses HDR-lit physical clearcoat.
+- Motorcycle bodies and rider clothing are original procedural geometry, **not** purchased or scanned models; the separate imported head/caliper components are documented below. Tire grooves and carbon weave remain generated detail; paint uses HDR-lit physical clearcoat.
 
 ## Midnight District photographic surfaces — CC0
 
@@ -84,3 +84,12 @@ Trees and boulders above now use imported source geometry. Desert shrub/loading 
 - **ambientCG Wood001**: https://ambientcg.com/a/Wood001 ; pinned mirror `zuujis-cc0/ambientcg-materials-wood` at `570ac46375400284215a535b863f34044aa6acde`.
 - Six unmodified 1K JPG color, OpenGL-normal and roughness maps renamed under `regional/`. Source paths, SHA-256 hashes, file sizes and CC0 terms are in `regional/MANIFEST.json` and `regional/LICENSE.txt`. Reproduce with `npm run assets:regions`.
 - Used as world-scaled surface treatments on original procedural regional buildings, walls, fences and layered rock geometry. They are photographic textures, not imported buildings or terrain scans. The existing concrete maps are reused on pale plaster/foundations. The existing daylight HDR is shared across the seven art-directed daylight rigs.
+
+## Sporting bike/rider components — licensed imported geometry
+
+Pinned distribution: [PandhuWibowo/asia-3d-assets](https://github.com/PandhuWibowo/asia-3d-assets/tree/a29684a11f6a017744e3649552e932bbcfac76cf).
+
+- **Rider head:** Microsoft Rocketbox / Asia 3D Assets contributors, MIT (copyright 2020 Microsoft). Extracted only `head_main` from `assets/characters/ojol_rider/ojol_rider_no_jacket.glb`, retaining photographic head textures. Replaced facial skinning with a rigid existing head-bone binding, fitted inside the game's existing full-face helmet. Source body, original helmet, clothing and animations are not distributed here. MIT terms included in `models/bike/ROCKETBOX-MIT.txt`.
+- **Brake caliper:** Pandhu Wibowo / Asia 3D Assets contributors, CC BY 4.0. `assets/parts/motorcycle_brake_caliper/motorcycle_brake_caliper_lod1.glb` renamed unchanged; runtime fitting/material tint to match garage customization. Source: [pinned model](https://github.com/PandhuWibowo/asia-3d-assets/blob/a29684a11f6a017744e3649552e932bbcfac76cf/assets/parts/motorcycle_brake_caliper/motorcycle_brake_caliper_lod1.glb). License: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), also included as `models/bike/CC-BY-4.0.txt`. Changes do not imply source-author endorsement.
+- Source paths, exact revision, modifications, byte sizes and SHA-256 hashes: `models/bike/MANIFEST.json`. Reproduce with `npm run assets:bikes` (GitHub CLI required).
+- Sporting motorcycle bodies, helmet, rider suit, gloves, boots and crash-deformation system remain original procedural work. **No complete imported racing-bike model or full imported rider-body replacement is claimed.** Naked retains its existing geometry and does not load these components.

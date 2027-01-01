@@ -33,6 +33,7 @@ jobs:
       - run: npm run test:pages
       - run: npm run test:graphics
       - run: npm run test:visuals
+      - run: npm run test:bikes
       - run: npm run test:rigs
       - run: npm run test:regions
       - run: npm run test:city

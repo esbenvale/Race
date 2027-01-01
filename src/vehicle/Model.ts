@@ -1,3 +1,11 @@
+import { CrashDamage } from "./CrashDamage";
+import { importedHead, importedCalipers } from "./ImportedDetails";
+import {
+  cockpitLayout,
+  steeredGrip,
+  STEERING_HEAD,
+  STEERING_AXIS,
+} from "./BikeArchitecture";
 import { CrashRig } from "./CrashRig";
 import { SuspensionRig } from "./SuspensionRig";
 import { addMechanicalDetails } from "./MechanicalDetails";
@@ -153,6 +161,8 @@ function numberTexture(number: number, bg: string) {
   return t;
 }
 export class Rider {
+  active = true;
+  headHidden = false;
   group = new T.Group();
   bones: T.Bone[] = [];
   skeleton: T.Skeleton;
@@ -457,6 +467,7 @@ export class Rider {
     // A balaclava and inset face keep a clear visor from revealing an empty shell.
     const lining = material(0x171a1c, 0, 0.92),
       skin = material(0xb67b59, 0, 0.78);
+    const faceStart = this.parts.length;
     const head = new T.SphereGeometry(1, 24, 20);
     head.scale(0.117, 0.143, 0.126);
     head.translate(0, 0.012, 0);
@@ -476,6 +487,7 @@ export class Rider {
       piece(eye, lining, 14);
     }
 
+    const fallbackFace = this.parts.slice(faceStart);
     const sealCurve = new T.CatmullRomCurve3([
       new T.Vector3(-0.135, -0.02, 0.065),
       new T.Vector3(-0.09, -0.018, 0.145),
@@ -596,6 +608,15 @@ export class Rider {
           this.parts.push(mesh);
         }
       }
+    if (build.bike !== "Naked")
+      void importedHead(
+        this.skeleton,
+        this.group,
+        this.parts,
+        fallbackFace,
+        () => this.active,
+        () => !this.headHidden,
+      );
   }
   bone(i: number, a: T.Vector3, b?: T.Vector3) {
     this.orientation.identity();
@@ -702,13 +723,7 @@ export class Rider {
       const sign = side === 0 ? -1 : 1,
         k = 2 + side * 6;
       const sh = shoulder.clone().add(new T.Vector3(sign * 0.205, 0, 0));
-      const hand = new T.Vector3(
-        sign * (this.build.bike === "Naked" ? 0.38 : 0.3) * Math.cos(steer) +
-          0.48 * Math.sin(steer),
-        (this.build.bike === "Naked" ? 1.24 : 1.12) + frontTravel,
-        0.48 * Math.cos(steer) -
-          sign * (this.build.bike === "Naked" ? 0.38 : 0.3) * Math.sin(steer),
-      );
+      const hand = steeredGrip(this.build.bike, sign, steer);
       if (crash > 0) hand.copy(sh).add(new T.Vector3(sign * 0.22, -0.07, -0.3));
       const elbow = this.ik(
         sh,
@@ -755,7 +770,9 @@ export class BikeModel {
   materials: T.Material[] = [];
   suspensionRig!: SuspensionRig;
   crashRig = new CrashRig();
+  damageRig!: CrashDamage;
   groundHeight: (x: number, z: number) => number = () => this.root.position.y;
+  riderContact?: (p: T.Vector3, radius: number) => boolean;
   private crashLocal = Array.from({ length: 15 }, () => new T.Vector3());
   private crashInverse = new T.Matrix4();
   private crashAxis = new T.Vector3();
@@ -766,14 +783,25 @@ export class BikeModel {
   setFirstPerson(active: boolean) {
     active = active && !this.crashRig.active;
     this.rider.group.visible = true;
+    this.rider.headHidden = active;
     for (const part of this.rider.parts)
-      part.visible = !active || [3, 4, 9, 10].includes(part.userData.riderBone);
+      part.visible =
+        !part.userData.replacedFace &&
+        (!active || [3, 4, 9, 10].includes(part.userData.riderBone));
     this.rider.bones[14].visible = !active;
     this.cockpitGlass.opacity = active
       ? 0.12
       : this.build.screen === "Clear"
         ? 0.27
         : 0.52;
+  }
+  get viewPose() {
+    return {
+      position: this.root.position,
+      heading: this.root.rotation.y,
+      lean: this.leanGroup.rotation.z,
+      pitch: -this.leanGroup.rotation.x,
+    };
   }
   updateInstruments(b: Motorcycle, unit: SpeedUnit = "km/h") {
     const value = `${speedText(b.speed, unit)}|${b.gear}|${Math.round(b.rpm / 150)}|${unit}`;
@@ -868,7 +896,17 @@ export class BikeModel {
     const wheel = (front: boolean) => {
       const assembly = new T.Group();
       assembly.name = front ? "Front wheel assembly" : "Rear wheel assembly";
-      const tire = new T.Mesh(tireCarcass(front), tireRubber);
+      const tire = new T.Mesh(
+        tireCarcass(
+          front,
+          build.bike === "Naked"
+            ? undefined
+            : build.bike === "Superbike"
+              ? 0.105
+              : 0.085,
+        ),
+        tireRubber,
+      );
       tire.name = "Profiled radial tire with recessed tread";
       assembly.add(tire);
       const barrel = new T.Mesh(
@@ -883,7 +921,18 @@ export class BikeModel {
         lip.position.x = side * (front ? 0.052 : 0.076);
         assembly.add(lip);
       }
-      const spokeCount = build.wheels === "Forged" ? 5 : 10;
+      const spokeCount =
+        build.bike === "Naked"
+          ? build.wheels === "Forged"
+            ? 5
+            : 10
+          : build.bike === "Superbike"
+            ? build.wheels === "Forged"
+              ? 7
+              : 6
+            : build.wheels === "Forged"
+              ? 6
+              : 5;
       for (let i = 0; i < spokeCount; i++)
         for (const branch of build.wheels === "Forged" ? [-1, 1] : [0]) {
           const a = (i / spokeCount) * Math.PI * 2,
@@ -962,7 +1011,7 @@ export class BikeModel {
           carbon,
         ),
       );
-      g.add(
+      (build.bike === "Naked" ? g : this.front).add(
         tube(
           [side * 0.1, 0.67, 0.61],
           [side * 0.16, 1.04, 0.4],
@@ -1036,12 +1085,21 @@ export class BikeModel {
     g.add(tank);
     if (!naked) {
       const nose = loft(
-        [
-          [0.38, 1.01, sport ? 0.17 : 0.205, 0.085],
-          [0.53, 1.01, sport ? 0.19 : 0.219, 0.094],
-          [0.69, 0.97, 0.145, 0.068],
-          [0.79, 0.945, 0.052, 0.028],
-        ],
+        sport
+          ? [
+              [0.3, 1.025, 0.16, 0.12],
+              [0.46, 1.06, 0.195, 0.14],
+              [0.61, 1.04, 0.19, 0.13],
+              [0.74, 0.99, 0.13, 0.085],
+              [0.82, 0.965, 0.06, 0.035],
+            ]
+          : [
+              [0.3, 1.015, 0.235, 0.085],
+              [0.47, 1.035, 0.265, 0.11],
+              [0.62, 1.02, 0.24, 0.09],
+              [0.735, 0.96, 0.205, 0.055],
+              [0.82, 0.94, 0.15, 0.025],
+            ],
         paint,
       );
       nose.name = `${build.bike} angular nose cowl`;
@@ -1143,6 +1201,63 @@ export class BikeModel {
     );
     tail.name = `${build.bike} tail profile`;
     g.add(tail);
+    if (!naked) {
+      for (const side of [-1, 1]) {
+        if (sport) {
+          const intake = ellipsoid(
+            0.055,
+            0.041,
+            0.024,
+            black,
+            side * 0.09,
+            0.99,
+            0.79,
+          );
+          intake.name = "Supersport recessed ram-air intake";
+          g.add(intake);
+          for (let k = 0; k < 4; k++)
+            g.add(
+              box(
+                0.012,
+                0.13,
+                0.11,
+                carbon,
+                side * (0.18 + k * 0.004),
+                0.64 + k * 0.022,
+                0.16 - k * 0.055,
+              ),
+            );
+          const rail = tube(
+            [side * 0.11, 0.85, -0.72],
+            [side * 0.14, 0.75, -0.27],
+            0.014,
+            silver,
+          );
+          rail.name = "Supersport exposed subframe rail";
+          g.add(rail);
+        } else {
+          const wing = box(0.23, 0.014, 0.19, carbon, side * 0.29, 0.9, 0.53);
+          wing.rotation.z = -side * 0.09;
+          wing.name = "Superbike integrated twin-plane aerofoil";
+          g.add(wing);
+          const endplate = box(0.012, 0.07, 0.2, paint, side * 0.4, 0.9, 0.53);
+          g.add(endplate);
+          const blade = box(0.2, 0.012, 0.16, carbon, side * 0.28, 0.95, 0.52);
+          g.add(blade);
+          const tailVent = box(
+            0.08,
+            0.055,
+            0.2,
+            black,
+            side * 0.105,
+            1.02,
+            -0.78,
+          );
+          tailVent.name = "Superbike split tail vent";
+          g.add(tailVent);
+        }
+      }
+    }
     g.add(
       ellipsoid(
         0.138,
@@ -1179,26 +1294,58 @@ export class BikeModel {
     wind.rotation.x = -0.55;
     wind.position.set(0, 1.02, naked ? 0.43 : 0.48);
     g.add(wind);
-    this.front.add(
-      tube(
-        [naked ? -0.4 : -0.31, naked ? 1.24 : 1.12, 0.48],
-        [naked ? 0.4 : 0.31, naked ? 1.24 : 1.12, 0.48],
-        0.017,
-        silver,
-      ),
-    );
-    for (const side of [-1, 1])
+    const layout = cockpitLayout(build.bike);
+    if (naked) {
       this.front.add(
         tube(
-          [side * (naked ? 0.31 : 0.23), naked ? 1.24 : 1.12, 0.48],
-          [side * (naked ? 0.42 : 0.34), naked ? 1.24 : 1.12, 0.48],
-          0.026,
-          rubber,
+          [naked ? -0.4 : -0.31, naked ? 1.24 : 1.12, 0.48],
+          [naked ? 0.4 : 0.31, naked ? 1.24 : 1.12, 0.48],
+          0.017,
+          silver,
         ),
       );
+      for (const side of [-1, 1])
+        this.front.add(
+          tube(
+            [side * (naked ? 0.31 : 0.23), naked ? 1.24 : 1.12, 0.48],
+            [side * (naked ? 0.42 : 0.34), naked ? 1.24 : 1.12, 0.48],
+            0.026,
+            rubber,
+          ),
+        );
+    } else {
+      const clampPlate = box(0.36, 0.025, 0.13, silver, 0, 1.075, 0.46);
+      clampPlate.name = `${build.bike} machined upper triple clamp`;
+      this.front.add(clampPlate);
+      for (const side of [-1, 1]) {
+        const start = [side * 0.13, 1.075, 0.46],
+          end = [side * (layout.gripX + 0.045), layout.gripY, layout.gripZ];
+        const bar = tube(start, end, 0.015, silver);
+        bar.name = `${build.bike} separate swept clip-on`;
+        this.front.add(bar);
+        this.front.add(
+          tube(
+            [side * (layout.gripX - 0.05), layout.gripY, layout.gripZ],
+            end,
+            0.025,
+            rubber,
+          ),
+        );
+        const cap = ellipsoid(
+          0.015,
+          0.025,
+          0.025,
+          black,
+          side * (layout.gripX + 0.055),
+          layout.gripY,
+          layout.gripZ,
+        );
+        this.front.add(cap);
+      }
+    }
     const dash = new T.Group();
     dash.name = "Live rider instruments";
-    dash.position.set(0, naked ? 1.2 : 1.13, 0.49);
+    dash.position.set(0, layout.dashY, layout.dashZ);
     dash.rotation.x = 0.65;
     dash.add(box(0.255, 0.137, 0.035, black));
     this.instrumentCanvas.width = 512;
@@ -1215,6 +1362,7 @@ export class BikeModel {
     display.rotation.y = Math.PI;
     display.position.z = -0.019;
     dash.add(display);
+    if (sport) dash.scale.set(0.85, 1.13, 1);
     g.add(dash);
     this.updateInstruments({
       speed: 0,
@@ -1260,6 +1408,12 @@ export class BikeModel {
       ),
     );
     g.add(tube([0.29, 0.55, -0.93], [0.29, 0.56, -0.96], 0.043, black));
+    if (!naked && !sport) {
+      const shield = box(0.075, 0.16, 0.37, carbon, 0.245, 0.39, -0.42);
+      shield.rotation.x = -0.12;
+      shield.name = "Superbike underslung exhaust heat shield";
+      g.add(shield);
+    }
     for (const side of [-1, 1]) {
       g.add(
         tube(
@@ -1492,8 +1646,13 @@ export class BikeModel {
       rubber,
     });
     for (const child of [...this.front.children]) {
-      if (child !== this.suspensionRig.sliders && child.position.y < 0.69)
-        this.suspensionRig.sliders.add(child);
+      if (child === this.suspensionRig.sliders) continue;
+      // Origin-authored pipes have position.y=0 even when they are bars. Use
+      // their actual envelope so suspension cannot lift the cockpit or grips.
+      const lower = naked
+        ? child.position.y < 0.69
+        : new T.Box3().setFromObject(child).max.y < 0.81;
+      if (lower) this.suspensionRig.sliders.add(child);
     }
     for (const name of [
       "Steel drive-chain link plates",
@@ -1504,9 +1663,24 @@ export class BikeModel {
     }
     this.suspensionRig.rebaseRear();
     this.suspensionRig.update(0.04, 0.04);
+    if (!naked) {
+      this.front.position.copy(STEERING_HEAD);
+      for (const child of this.front.children)
+        child.position.sub(STEERING_HEAD);
+      this.suspensionRig.frontBase.copy(this.suspensionRig.sliders.position);
+    }
+    if (!naked)
+      void importedCalipers(
+        this.front,
+        this.suspensionRig.sliders,
+        this.suspensionRig.frontBase,
+        () => !this.disposed,
+        build.calipers,
+      );
     this.root.userData.design = build.bike;
     this.rider = new Rider(build);
     if (rider) g.add(this.rider.group);
+    this.damageRig = new CrashDamage(g, paint, this.rider.parts);
     this.root.traverse((o) => {
       if (o instanceof T.Mesh) {
         o.castShadow = !(o.material instanceof T.MeshBasicMaterial);
@@ -1518,6 +1692,7 @@ export class BikeModel {
   }
   animate(b: Motorcycle, alpha: number, inputBrake = 0, dt = 1 / 60) {
     const p = b.previous;
+    this.damageRig.update(b.damage, b.impactSide);
     this.root.position.set(
       lerp(p.x, b.x, alpha),
       lerp(p.y, b.y, alpha),
@@ -1530,8 +1705,10 @@ export class BikeModel {
       lerp(p.lean, b.lean, alpha) +
       b.recoveryLean * (b.recoveryTime / 0.65) ** 2;
     this.leanGroup.rotation.x = -lerp(p.pitch, b.pitch, alpha);
-    this.front.rotation.y = b.steering;
-    this.front.position.y = 0;
+    if (this.build.bike === "Naked") {
+      this.front.rotation.set(0, b.steering, 0);
+      this.front.position.y = 0;
+    } else this.front.quaternion.setFromAxisAngle(STEERING_AXIS, b.steering);
     this.suspensionRig.update(b.frontCompression, b.rearCompression);
     this.frontWheel.rotation.x = b.wheelSpin;
     this.rearWheel.rotation.x = b.wheelSpin;
@@ -1556,7 +1733,7 @@ export class BikeModel {
       this.leanGroup.position.y =
         0.12 * Math.min(1, t * 6) +
         Math.abs(Math.sin(t * 13)) * 0.06 * Math.exp(-t * 2);
-      this.crashRig.update(dt, this.groundHeight);
+      this.crashRig.update(dt, this.groundHeight, this.riderContact);
       this.root.updateMatrixWorld(true);
       this.crashInverse.copy(this.rider.group.matrixWorld).invert();
       for (let i = 0; i < 15; i++)
@@ -1607,6 +1784,7 @@ export class BikeModel {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.rider.active = false;
     const geos = new Set<T.BufferGeometry>(),
       mats = new Set<T.Material>(),
       textures = new Set<T.Texture>();

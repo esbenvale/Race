@@ -1,3 +1,5 @@
+import { SceneryContacts } from "./SceneryContacts";
+import { roadEdgeSpan } from "../world/RoadDetail";
 import type { RouteEvents } from "../world/RouteEvents";
 import { GroundContact } from "./GroundContact";
 import type { Heightfield } from "../world/Heightfield";
@@ -7,7 +9,9 @@ import type { Motorcycle } from "./Motorcycle";
 export class CollisionWorld {
   world!: RAPIER.World;
   ground?: GroundContact;
+  sceneryContacts?: SceneryContacts;
   terrainCollider?: RAPIER.Collider;
+  riderColliders = new Map<Motorcycle, RAPIER.Collider>();
   bodies = new Map<Motorcycle, RAPIER.RigidBody>();
   async init() {
     await RAPIER.init();
@@ -25,6 +29,7 @@ export class CollisionWorld {
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
     this.world.timestep = 1 / 120;
     this.bodies.clear();
+    this.riderColliders.clear();
     this.ground = new GroundContact(track, field);
     this.terrainCollider = undefined;
     if (field) {
@@ -62,31 +67,27 @@ export class CollisionWorld {
             }),
         );
     });
+    this.sceneryContacts = new SceneryContacts(this.world, scenery);
+    this.sceneryContacts.sync();
     // Real solid guardrails and dynamic chassis; vertical road contact is handled by
     // the dedicated suspension model, leaving Rapier to resolve chassis collisions.
     for (let i = 0; i < track.count; i += 6) {
       const p = track.samples[i],
         next = track.samples[(i + 6) % track.count];
-      const length = p.position.distanceTo(next.position);
-      const yaw = Math.atan2(p.tangent.x, p.tangent.z);
       for (const side of [-1, 1]) {
-        const offset = track.info.width * 0.5 + 3;
+        const beam = roadEdgeSpan(
+          p,
+          next,
+          side * (track.info.width * 0.5 + 3),
+          0.8,
+        );
         const body = this.world.createRigidBody(
           RAPIER.RigidBodyDesc.fixed()
-            .setTranslation(
-              p.position.x + p.normal.x * offset,
-              p.position.y + 1,
-              p.position.z + p.normal.z * offset,
-            )
-            .setRotation({
-              x: 0,
-              y: Math.sin(yaw / 2),
-              z: 0,
-              w: Math.cos(yaw / 2),
-            }),
+            .setTranslation(beam.p.x, beam.p.y, beam.p.z)
+            .setRotation(beam.q),
         );
         this.world.createCollider(
-          RAPIER.ColliderDesc.cuboid(0.22, 2, length * 0.6)
+          RAPIER.ColliderDesc.cuboid(0.18, 0.42, beam.length * 0.52)
             .setFriction(0.25)
             .setRestitution(0.15),
           body,
@@ -125,12 +126,33 @@ export class CollisionWorld {
           .setRestitution(0.15),
         body,
       );
+      for (const [z, width] of [
+        [0.74, 0.065],
+        [-0.71, 0.092],
+      ])
+        this.world.createCollider(
+          RAPIER.ColliderDesc.cylinder(width, 0.326)
+            .setTranslation(0, -0.365, z)
+            .setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 })
+            .setDensity(0)
+            .setFriction(0.4),
+          body,
+        );
+      const riderCollider = this.world.createCollider(
+        RAPIER.ColliderDesc.capsule(0.2, 0.15)
+          .setTranslation(0, 0.58, -0.12)
+          .setDensity(0),
+        body,
+      );
+      this.riderColliders.set(bike, riderCollider);
       this.bodies.set(bike, body);
     }
   }
   step(dt: number) {
     this.world.timestep = dt;
+    this.sceneryContacts?.sync();
     for (const [b, body] of this.bodies) {
+      this.riderColliders.get(b)?.setEnabled(!b.crashed);
       this.ground?.constrain(b, dt);
       const old = b.previous;
       body.setTranslation({ x: old.x, y: b.y + 0.7, z: old.z }, false);
@@ -153,6 +175,9 @@ export class CollisionWorld {
       b.y = this.ground?.height(b.x, b.z) ?? b.y;
       const along = vel.x * Math.sin(b.heading) + vel.z * Math.cos(b.heading);
       if (along < b.speed - 2) {
+        const lateral =
+          vel.x * Math.cos(b.heading) - vel.z * Math.sin(b.heading);
+        b.impactSide = lateral >= 0 ? 1 : -1;
         b.reportImpact(b.speed - along);
         if (b.speed - along > 14 && b.speed > 18) b.crash(b.speed);
         b.speed = Math.max(0, along);
