@@ -1,4 +1,5 @@
 import * as T from "three";
+import { ROUTE_LOOKS, type RouteLook } from "../world/RouteLook";
 import { cityEnvironment } from "./CityEnvironment";
 import { configureNatureModels } from "../world/NatureModels";
 import { ColorGradePass } from "./ColorGrade";
@@ -51,6 +52,8 @@ export class Graphics {
   headlamp = new T.SpotLight(0xe3efff, 400, 48, 0.36, 0.65, 2);
   bloom: UnrealBloomPass;
   night = false;
+  routeLook?: RouteLook;
+  sunOffset = new T.Vector3(-60, 110, 50);
   racing = false;
   groundHeight = 0;
   terrain?: Heightfield;
@@ -334,7 +337,9 @@ export class Graphics {
     this.fill.intensity = 0.25;
     this.renderer.toneMappingExposure = 0.95;
   }
-  race(sky: number, night = false) {
+  race(sky: number, night = false, routeId = "") {
+    this.routeLook = night ? undefined : ROUTE_LOOKS[routeId];
+    this.sunOffset.fromArray(this.routeLook?.direction ?? [-60, 110, 50]);
     this.racing = true;
     this.night = night;
     this.sun.color.setHex(night ? 0xa9bfdf : 0xfff1d6);
@@ -375,6 +380,23 @@ export class Graphics {
     this.sun.intensity = night ? 0.38 : 2.6;
     this.fill.intensity = night ? 0.45 : 0.65;
     this.renderer.toneMappingExposure = night ? 1.05 : 0.9;
+    const look = this.routeLook;
+    if (look) {
+      this.sun.color.setHex(look.sun);
+      this.fill.color.setHex(look.fill);
+      this.fill.groundColor.setHex(look.ground);
+      this.sun.intensity = look.sunPower;
+      this.fill.intensity = look.fillPower;
+      this.renderer.toneMappingExposure = look.exposure;
+      this.volume.uniforms.density.value = look.mist;
+      (this.scene.fog as T.FogExp2).density = look.haze;
+    }
+    (this.sky.material as T.ShaderMaterial).uniforms.sun.value
+      .copy(this.sunOffset)
+      .normalize();
+    this.volume.uniforms.sunColor.value
+      .copy(this.sun.color)
+      .multiplyScalar(this.sun.intensity * 0.65);
     this.applyOutdoorLight();
   }
   applyOutdoorLight() {
@@ -386,7 +408,7 @@ export class Graphics {
     }
     if (!this.hdrEnvironment || !this.hdrSky) return;
     this.scene.environment = this.hdrEnvironment.texture;
-    this.scene.environmentIntensity = this.night ? 0.2 : 0.48;
+    this.scene.environmentIntensity = this.routeLook?.environment ?? 0.48;
     if (!this.night) {
       this.scene.background = null;
       this.sky.visible = true;
@@ -511,7 +533,11 @@ export class Graphics {
       modeChanged,
     );
     this.sun.target.position.set(b.x, b.y, b.z);
-    this.sun.position.set(b.x - 60, b.y + 110, b.z + 50);
+    this.sun.position.set(
+      b.x + this.sunOffset.x,
+      b.y + this.sunOffset.y,
+      b.z + this.sunOffset.z,
+    );
     this.sky.position.set(b.x, 0, b.z);
     this.headlamp.visible = this.night && this.racing && b.build.lights;
     this.headlamp.castShadow = !this.low && this.options.shadows;

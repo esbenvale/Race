@@ -1,6 +1,6 @@
 {
   "name": "race-motorcycle",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,7 +21,9 @@
     "assets:nature": "node scripts/prepare-nature-assets.mjs",
     "test:credits": "node scripts/credits.mjs",
     "test:city": "node scripts/city.mjs",
-    "assets:city": "node scripts/prepare-urban-assets.mjs"
+    "assets:city": "node scripts/prepare-urban-assets.mjs",
+    "test:regions": "node scripts/regions.mjs",
+    "assets:regions": "node scripts/prepare-regional-assets.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",

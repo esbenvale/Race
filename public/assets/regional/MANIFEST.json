@@ -1,0 +1,80 @@
+[
+  {
+    "file": "stone/color.jpg",
+    "bytes": 1591918,
+    "sha256": "28bbf39aa36566e78e2a85c8fb89d67f1b643f0774c9a03252569e0418c601ab",
+    "license": "CC0-1.0",
+    "creator": "ambientCG",
+    "original": "https://ambientcg.com/a/Rock004",
+    "repo": "zuujis-cc0/ambientcg-materials-rock",
+    "ref": "0e7d720233d02bc13228acd2a88e401654b6899a",
+    "source": "Rock004/1K-JPG/Rock004_1K-JPG_Color.jpg",
+    "channel": "color",
+    "modifications": "Renamed only"
+  },
+  {
+    "file": "stone/normal.jpg",
+    "bytes": 2364561,
+    "sha256": "45d00a217c98f9787a8f1652994954c403c82501f9d09df1f82a9deca02c7a3e",
+    "license": "CC0-1.0",
+    "creator": "ambientCG",
+    "original": "https://ambientcg.com/a/Rock004",
+    "repo": "zuujis-cc0/ambientcg-materials-rock",
+    "ref": "0e7d720233d02bc13228acd2a88e401654b6899a",
+    "source": "Rock004/1K-JPG/Rock004_1K-JPG_NormalGL.jpg",
+    "channel": "normal",
+    "modifications": "Renamed only"
+  },
+  {
+    "file": "stone/roughness.jpg",
+    "bytes": 598996,
+    "sha256": "b97a5dcc8309533959baaec46fb9028f3baaad5013dc1bad48044af691bbafbb",
+    "license": "CC0-1.0",
+    "creator": "ambientCG",
+    "original": "https://ambientcg.com/a/Rock004",
+    "repo": "zuujis-cc0/ambientcg-materials-rock",
+    "ref": "0e7d720233d02bc13228acd2a88e401654b6899a",
+    "source": "Rock004/1K-JPG/Rock004_1K-JPG_Roughness.jpg",
+    "channel": "roughness",
+    "modifications": "Renamed only"
+  },
+  {
+    "file": "wood/color.jpg",
+    "bytes": 1044702,
+    "sha256": "3288ceaaaa5389bbb737a070eda4226428f9670985cbaa98bde9abe2b644f9fe",
+    "license": "CC0-1.0",
+    "creator": "ambientCG",
+    "original": "https://ambientcg.com/a/Wood001",
+    "repo": "zuujis-cc0/ambientcg-materials-wood",
+    "ref": "570ac46375400284215a535b863f34044aa6acde",
+    "source": "Wood001/1K-JPG/Wood001_1K-JPG_Color.jpg",
+    "channel": "color",
+    "modifications": "Renamed only"
+  },
+  {
+    "file": "wood/normal.jpg",
+    "bytes": 1955097,
+    "sha256": "41416669b2084b013215dbb33e44c41b713aa3236c2710186689a0347d275781",
+    "license": "CC0-1.0",
+    "creator": "ambientCG",
+    "original": "https://ambientcg.com/a/Wood001",
+    "repo": "zuujis-cc0/ambientcg-materials-wood",
+    "ref": "570ac46375400284215a535b863f34044aa6acde",
+    "source": "Wood001/1K-JPG/Wood001_1K-JPG_NormalGL.jpg",
+    "channel": "normal",
+    "modifications": "Renamed only"
+  },
+  {
+    "file": "wood/roughness.jpg",
+    "bytes": 544315,
+    "sha256": "4e0241a950abc860b4056bdf9a93534d7655dd37de78e4f77a4063a725809c0d",
+    "license": "CC0-1.0",
+    "creator": "ambientCG",
+    "original": "https://ambientcg.com/a/Wood001",
+    "repo": "zuujis-cc0/ambientcg-materials-wood",
+    "ref": "570ac46375400284215a535b863f34044aa6acde",
+    "source": "Wood001/1K-JPG/Wood001_1K-JPG_Roughness.jpg",
+    "channel": "roughness",
+    "modifications": "Renamed only"
+  }
+]

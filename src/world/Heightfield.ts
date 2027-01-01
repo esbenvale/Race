@@ -51,10 +51,17 @@ export class Heightfield {
         const wx = this.minX + (x / n) * this.size,
           wz = this.minZ + (z / n) * this.size;
         let closest = 0,
-          distance = Infinity;
+          distance = Infinity,
+          roadWeight = 0,
+          roadHeight = 0;
         for (let i = 0; i < track.count; i += 6) {
           const p = track.samples[i].position,
             d = (p.x - wx) ** 2 + (p.z - wz) ** 2;
+          if (d < 40000) {
+            const weight = 1 / ((d + 100) * (d + 100));
+            roadWeight += weight;
+            roadHeight += p.y * weight;
+          }
           if (d < distance) {
             distance = d;
             closest = i;
@@ -79,14 +86,37 @@ export class Heightfield {
             (mountain ? 270 : track.info.biome === "desert" ? 110 : 38);
         if (track.info.id === "metro")
           height = road.position.y - 2 + terrainNoise(wx * 0.01, wz * 0.01) * 4;
-        if (coast && wx > 70)
-          height = lerp(height, -26, smooth(clamp((wx - 70) / 160, 0, 1)));
+        if (coast && wx > 20)
+          height = lerp(
+            Math.min(height, road.position.y - 3),
+            -26,
+            smooth(clamp((wx - 25) / 105, 0, 1)),
+          );
+        // Excavate the lake basin beneath the existing water level, but leave
+        // every driveable road/shoulder untouched, including folded sections.
+        if (track.info.id === "fjordline") {
+          const radius = Math.hypot(wx + 930, wz - 320);
+          const basin =
+            smooth(clamp((500 - radius) / 220, 0, 1)) *
+            smooth(clamp((d - 25) / 70, 0, 1));
+          if (radius < 600) height = Math.min(height, road.position.y - 3);
+          height = lerp(height, -67, basin);
+        }
         const shoulder =
           road.position.y +
           Math.sin(road.bank) *
             clamp(road.distance, -track.info.width, track.info.width) -
           0.35;
-        this.heights[z * (n + 1) + x] = lerp(shoulder, height, blend);
+        // Blend adjacent road elevations outside the immediate shoulder. Hard
+        // nearest-road selection created Voronoi cliffs between alpine hairpins.
+        const relaxed =
+          roadWeight > 0 ? roadHeight / roadWeight - 0.35 : shoulder;
+        const softShoulder = lerp(
+          shoulder,
+          relaxed,
+          smooth(clamp((d - track.info.width / 2 - 4) / 20, 0, 1)),
+        );
+        this.heights[z * (n + 1) + x] = lerp(softShoulder, height, blend);
         this.distances[z * (n + 1) + x] = d;
       }
   }
@@ -194,9 +224,9 @@ export class Heightfield {
           const lod = new T.LOD();
           lod.userData.terrainLOD = true;
           for (const [segments, distance] of [
-            [24, 0],
-            [8, 310],
-            [4, 700],
+            [40, 0],
+            [24, 450],
+            [16, 900],
           ]) {
             const mesh = new T.Mesh(
               this.geometry(

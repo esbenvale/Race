@@ -631,7 +631,11 @@ class Game {
       for (const model of this.models)
         model.groundHeight = (x, z) =>
           this.collision.ground?.height(x, z) ?? this.bikes[0].y;
-      this.graphics.race(this.track.info.sky, this.track.info.id === "metro");
+      this.graphics.race(
+        this.track.info.sky,
+        this.track.info.id === "metro",
+        this.track.info.id,
+      );
       this.time = 0;
       this.countdown = 3;
       this.accumulator = 0;
@@ -838,6 +842,8 @@ class Game {
     this.lastTime = now;
     try {
       const worldActive = !!this.environment?.visible;
+      if (worldActive && this.running)
+        this.environment?.userData.updateWater?.(dt);
       if (!this.running && this.ui.screen === "pause") this.input.sample(dt);
       if (this.running && this.replaying) {
         const replayDt = this.replayClock.paused

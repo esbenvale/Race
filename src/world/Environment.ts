@@ -1,6 +1,8 @@
 import * as T from "three";
+import { createScenicRoutes } from "./ScenicRoutes";
+import { scenicWater } from "./ScenicWater";
 import { urbanSurface } from "./UrbanMaterials";
-import { guardrailGeometry } from "./RoadDetail";
+import { guardrailGeometry, roadEdgeSpan } from "./RoadDetail";
 import {
   asphaltMaterial,
   groundMaterial,
@@ -19,7 +21,7 @@ const dummy = new T.Object3D();
 function instances(
   geo: T.BufferGeometry,
   mat: T.Material,
-  transforms: { p: T.Vector3; s: T.Vector3; r?: number }[],
+  transforms: { p: T.Vector3; s: T.Vector3; r?: number; q?: T.Quaternion }[],
   group: T.Group,
   stream: WorldStream,
 ) {
@@ -45,6 +47,7 @@ function instances(
           dummy.position.copy(t.p);
           dummy.scale.copy(t.s);
           dummy.rotation.set(0, t.r || 0, 0);
+          if (t.q) dummy.quaternion.copy(t.q);
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
         });
@@ -106,6 +109,7 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
     heightfield.createMesh(stream),
     createScattering(heightfield, stream),
     createCircuitDetails(track, heightfield, stream),
+    createScenicRoutes(track, heightfield, stream),
   );
   if (events) {
     const props = createRouteEventModels(events, stream);
@@ -173,26 +177,22 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
   for (let i = 0; i < track.count; i += 3) {
     const p = track.samples[i],
       yaw = Math.atan2(p.tangent.x, p.tangent.z),
-      next = track.samples[(i + 3) % track.count],
-      len = p.position.distanceTo(next.position);
+      next = track.samples[(i + 3) % track.count];
     for (const s of [-1, 1]) {
       const edge = track.info.width / 2;
-      if (Math.abs(p.curvature) > 0.003)
+      if (Math.abs(p.curvature) > 0.003) {
+        const span = roadEdgeSpan(p, next, s * (edge + 0.5), 0.035, true);
         (Math.floor(i / 6) % 2 ? curbsA : curbsB).push({
-          p: p.position
-            .clone()
-            .addScaledVector(p.normal, s * (edge + 0.5))
-            .add(new T.Vector3(0, 0.035, 0)),
-          s: new T.Vector3(1, 0.09, len * 1.05),
-          r: yaw,
+          p: span.p,
+          q: span.q,
+          s: new T.Vector3(1, 0.09, span.length * 1.015),
         });
+      }
+      const beam = roadEdgeSpan(p, next, s * (edge + 3), 0.8);
       rails.push({
-        p: p.position
-          .clone()
-          .addScaledVector(p.normal, s * (edge + 3))
-          .add(new T.Vector3(0, 0.8, 0)),
-        s: new T.Vector3(0.15, 0.6, len * 1.05),
-        r: yaw,
+        p: beam.p,
+        q: beam.q,
+        s: new T.Vector3(0.15, 0.6, beam.length * 1.015),
       });
       if (i % 9 === 0) {
         for (const y of [0.66, 0.94])
@@ -200,7 +200,9 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
             p: p.position
               .clone()
               .addScaledVector(p.normal, s * (edge + 2.92))
-              .add(new T.Vector3(0, y, 0)),
+              .add(
+                new T.Vector3(0, y + Math.sin(p.bank) * s * (edge + 2.92), 0),
+              ),
             s: new T.Vector3(0.045, 0.055, 0.055),
             r: yaw,
           });
@@ -208,7 +210,9 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
           p: p.position
             .clone()
             .addScaledVector(p.normal, s * (edge + 2.89))
-            .add(new T.Vector3(0, 0.8, 0)),
+            .add(
+              new T.Vector3(0, 0.8 + Math.sin(p.bank) * s * (edge + 2.89), 0),
+            ),
           s: new T.Vector3(0.035, 0.11, 0.19),
           r: yaw,
         });
@@ -216,7 +220,7 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
           p: p.position
             .clone()
             .addScaledVector(p.normal, s * (edge + 3))
-            .add(new T.Vector3(0, 0.5, 0)),
+            .add(new T.Vector3(0, 0.5 + Math.sin(p.bank) * s * (edge + 3), 0)),
           s: new T.Vector3(0.13, 1.5, 0.14),
           r: yaw,
         });
@@ -343,18 +347,22 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
     group.add(sign);
   }
   if (coast) {
-    const water = new T.Mesh(
-      new T.PlaneGeometry(2200, 4000),
-      new T.MeshPhysicalMaterial({
-        color: 0x397d8a,
-        metalness: 0.45,
-        roughness: 0.2,
-        clearcoat: 1,
-      }),
-    );
+    const surface = scenicWater("ocean");
+    const water = new T.Mesh(new T.PlaneGeometry(2200, 4000), surface.material);
+    water.name = "Atlantic rippled water";
+    group.userData.updateWater = surface.update;
     water.rotation.x = -Math.PI / 2;
     water.position.set(1200, -18, 0);
     group.add(water);
+  }
+  if (track.info.id === "fjordline") {
+    const surface = scenicWater("lake");
+    const lake = new T.Mesh(new T.CircleGeometry(310, 96), surface.material);
+    lake.rotation.x = -Math.PI / 2;
+    lake.position.set(-930, -55, 320);
+    lake.name = "Highland rippled lake";
+    group.add(lake);
+    group.userData.updateWater = surface.update;
   }
   if (night) {
     const city = createUrbanGeometry(track, heightfield, stream);

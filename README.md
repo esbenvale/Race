@@ -4,7 +4,7 @@ A playable single-player WebGL motorcycle racing game, built in the repository r
 
 **[Play RACE in your browser](https://esbenvale.github.io/Race/)** · Keyboard, gamepad, and landscape touch controls
 
-The package version is **1.6.0 — Midnight District**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
+The package version is **1.7.0 — Regional Roads**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
 
 ## At a glance
 
@@ -23,6 +23,28 @@ The package version is **1.6.0 — Midnight District**. The in-game badge also s
 ## Credits
 
 The **Credits** navigation tab acknowledges contributors, including **Vaelric — Game Testing and Suggestions**. Add future contributors to `src/ui/Credits.ts`; the screen renders the list automatically. Third-party asset and license acknowledgements remain linked separately. `npm run test:credits` verifies navigation and responsive layouts.
+
+## Regional Roads — all seven daylight maps
+
+The city pass now has a location-specific counterpart on every other route:
+
+| Route | New roadside treatment | Daylight direction |
+| --- | --- | --- |
+| Valle Veloce | Shuttered Tuscan farmhouses, tiled roofs, vineyard trellises, pergolas and stone terraces | Warm late afternoon |
+| Col de l’Aigle | Timber chalets, balconies, avalanche fences and masonry foundations | Clear, cool alpine morning |
+| Costa del Sol | Pale villas, blue shutters, terrace balustrades, tables and parasols | Atlantic afternoon |
+| Sierra Kartódromo | Paddock garages, shutter slats, striped shade canopies, tyre stacks and flags | Andalusian golden hour |
+| Blackwood Endurance | Cottages, dry-stone enclosures, timber fencing and log stacks | Soft Border daylight |
+| Red Mesa Run | Irregular layered rock masses, ribbed cacti and occasional service canopies | Warm canyon evening |
+| Fjordline Tourist | Timber lodges, red trim, balconies, viewing decks and trail shelters | Cool Nordic daylight |
+
+Each daylight profile sets sun/fill colors and intensities, direction, exposure, environment strength, fog and mist. The existing pure-sky HDR is shared; these are art-directed lighting rigs, **not seven newly captured HDRIs**. The city keeps its separate night rig. Rider improvements from 1.6.0 apply everywhere.
+
+Regional kits are instanced inside local factories, use the same geometry on PC/mobile, reject road-overlapping or excessively sloped footprints, and keep the existing **160-chunk** residency cap. Six additional pinned CC0 photographic Rock004/Wood001 maps provide world-scaled stone/timber detail. Buildings and cacti remain original procedural meshes, not scanned assets. Existing imported nature models are retained.
+
+Mountain rails/curbs now span their real banked road-edge endpoints instead of stepping through horizontal segments. Terrain uses denser distance LODs and blends nearby road elevations outside the immediate shoulder to reduce cliffs between tight hairpins. The fjord lake now has an excavated basin below its water plane; ocean/lake materials add analytic moving ripples, not fluid simulation or live planar reflections.
+
+`npm run test:regions` renders every daylight route in Low landscape-touch and High desktop-size views, checks regional kit parity, loaded maps and rendering errors, and saves chase/roadside captures under ignored `.artifacts/`. It freezes gameplay for repeatable inspection; it is **not a device-FPS or handling benchmark**. `npm run assets:regions` reproduces the six source images; hashes/licenses are in [`regional/MANIFEST.json`](public/assets/regional/MANIFEST.json). These remain incremental visual improvements, not commercial-game parity; physical Android performance is unverified.
 
 ## Midnight District city update
 

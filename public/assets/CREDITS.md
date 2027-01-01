@@ -77,3 +77,10 @@ Trees and boulders above now use imported source geometry. Desert shrub/loading 
 - **ambientCG PavingStones001**: https://ambientcg.com/a/PavingStones001 ; pinned mirror `zuujis-cc0/ambientcg-materials-paving-stones` at `da62ac0b2a4186f7498a96b3d510bdbad06cb685`.
 - Six unmodified 1K JPG color/OpenGL-normal/roughness maps renamed under `urban/`. CC0 terms and per-file source paths, sizes and SHA-256 hashes: `urban/LICENSE.txt`, `urban/MANIFEST.json`. Reproduce with `npm run assets:city`.
 - Only the concrete and paving are photographic assets. City architecture, shop signs and depth-cued room atlas are original procedural/generated art. The night reflection probe is a static rendered light arrangement, not a captured HDR photograph or live cubemap.
+
+## Regional Roads photographic surfaces — CC0
+
+- **ambientCG Rock004**: https://ambientcg.com/a/Rock004 ; pinned mirror `zuujis-cc0/ambientcg-materials-rock` at `0e7d720233d02bc13228acd2a88e401654b6899a`.
+- **ambientCG Wood001**: https://ambientcg.com/a/Wood001 ; pinned mirror `zuujis-cc0/ambientcg-materials-wood` at `570ac46375400284215a535b863f34044aa6acde`.
+- Six unmodified 1K JPG color, OpenGL-normal and roughness maps renamed under `regional/`. Source paths, SHA-256 hashes, file sizes and CC0 terms are in `regional/MANIFEST.json` and `regional/LICENSE.txt`. Reproduce with `npm run assets:regions`.
+- Used as world-scaled surface treatments on original procedural regional buildings, walls, fences and layered rock geometry. They are photographic textures, not imported buildings or terrain scans. The existing concrete maps are reused on pale plaster/foundations. The existing daylight HDR is shared across the seven art-directed daylight rigs.
