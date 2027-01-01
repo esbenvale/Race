@@ -8,6 +8,8 @@ import { WorldStream } from "./WorldStream";
 import { Track } from "./Track";
 import { Heightfield } from "./Heightfield";
 import { createUrbanGeometry } from "./UrbanGeometry";
+import { RouteEvents } from "./RouteEvents";
+import { createRouteEventModels } from "./RouteEventModels";
 import { createCircuitDetails } from "./CircuitDetails";
 import { createScattering } from "./Scattering";
 import { box, material, cylinder } from "../vehicle/Model";
@@ -89,7 +91,7 @@ function ribbon(
   m.receiveShadow = true;
   return m;
 }
-export function createTrackEnvironment(track: Track) {
+export function createTrackEnvironment(track: Track, events?: RouteEvents) {
   const group = new T.Group(),
     night = track.info.id === "metro",
     coast = track.info.id === "coastal";
@@ -103,6 +105,11 @@ export function createTrackEnvironment(track: Track) {
     createScattering(heightfield, stream),
     createCircuitDetails(track, heightfield, stream),
   );
+  if (events) {
+    const props = createRouteEventModels(events, stream);
+    group.add(props);
+    group.userData.updateEvents = props.userData.update;
+  }
   const roadSurface = asphaltMaterial(stream),
     asphalt = roadSurface.material;
   group.userData.setWet = roadSurface.setWet;

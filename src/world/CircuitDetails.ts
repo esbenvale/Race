@@ -1,11 +1,12 @@
 import * as T from "three";
+import { ROUTE_IDENTITIES } from "./RouteIdentity";
 import { WorldStream } from "./WorldStream";
 import { Track } from "./Track";
 import { Heightfield } from "./Heightfield";
 import { box, material } from "../vehicle/Model";
 import { seeded } from "../core/math";
 
-function label(
+export function label(
   text: string,
   width: number,
   height: number,
@@ -80,7 +81,7 @@ export function createCircuitDetails(
         );
         object.name = `Route marker ${text}`;
         object.add(box(0.065, 1.9, 0.065, metal, 0, 0.95, 0));
-        const panel = label(text, 1.1, 0.7, bg);
+        const panel = label(text, text.length > 9 ? 3.4 : 1.1, 0.7, bg);
         panel.rotation.y = Math.PI;
         panel.position.y = 1.85;
         object.add(panel);
@@ -96,8 +97,6 @@ export function createCircuitDetails(
       `${(distance / 1000).toFixed(1)} km`,
       "#d9e4da",
     );
-  for (let sector = 1; sector <= 3; sector++)
-    board((sector - 1) / 3, -1, `SECTOR ${sector}`, "#d3de9d");
   let lastCorner = -250;
   for (let i = 0; i < track.count; i += 6) {
     const p = track.samples[i],
@@ -114,6 +113,107 @@ export function createCircuitDetails(
       board(p.t - d / track.length, side, String(d));
     board(p.t, side, p.curvature > 0 ? "❮ ❮" : "❯ ❯", "#e7c264");
   }
+  const identity = ROUTE_IDENTITIES[track.info.id];
+  identity.sectors.forEach((name, i) =>
+    board(i / 3, -1, `S${i + 1} · ${name.toUpperCase()}`, "#d3de9d"),
+  );
+  let lp = track.at(0.38),
+    lx = lp.position.x,
+    lz = lp.position.z;
+  // Search a clear roadside footprint rather than dropping the landmark when
+  // another part of a tightly folded circuit runs past the first candidate.
+  placement: for (const t of [0.38, 0.42, 0.46, 0.5, 0.54])
+    for (const offset of [23, 38, 53])
+      for (const side of [1, -1]) {
+        const p = track.at(t),
+          distance = side * (track.info.width / 2 + offset),
+          x = p.position.x + p.normal.x * distance,
+          z = p.position.z + p.normal.z * distance;
+        if (field.clearance(x, z) > 19) {
+          lp = p;
+          lx = x;
+          lz = z;
+          break placement;
+        }
+      }
+  if (field.clearance(lx, lz) > 14)
+    queue.add("signature-landmark", root, lx, lz, 24, () => {
+      const g = new T.Group();
+      g.name = identity.landmark;
+      g.position.set(lx, field.height(lx, lz), lz);
+      g.rotation.y = Math.atan2(lp.tangent.x, lp.tangent.z);
+      const stone = material(
+          track.info.biome === "desert" ? 0xa8734c : 0xbbbaaa,
+          0,
+          0.9,
+        ),
+        trim = material(track.info.accent, 0.25, 0.4);
+      if (identity.kind === "arch") {
+        for (const x of [-7, 7]) {
+          g.add(box(3, 12, 4, stone, x, 6, 0));
+          for (let y = 1; y < 12; y += 2)
+            g.add(box(3.12, 0.14, 4.1, dark, x, y, 0));
+        }
+        g.add(
+          box(17, 2.4, 4, stone, 0, 12.8, 0),
+          box(18, 0.4, 4.6, trim, 0, 14.2, 0),
+        );
+      } else if (identity.kind === "windmill") {
+        const body = new T.Mesh(
+          new T.CylinderGeometry(2.2, 3.6, 13, 12),
+          stone,
+        );
+        body.position.y = 6.5;
+        g.add(body);
+        const hub = new T.Group();
+        hub.position.set(0, 11, -2.5);
+        hub.rotation.z = 0.4;
+        for (let i = 0; i < 4; i++) {
+          const arm = new T.Group();
+          arm.rotation.z = (i * Math.PI) / 2;
+          arm.add(
+            box(0.45, 9, 0.25, dark, 0, 4.3, 0),
+            box(1.3, 5, 0.12, trim, 0.4, 5.5, -0.2),
+          );
+          hub.add(arm);
+        }
+        g.add(hub);
+      } else {
+        const beacon = identity.kind === "beacon";
+        const body = new T.Mesh(
+          new T.CylinderGeometry(
+            beacon ? 1.7 : 2.5,
+            beacon ? 2.8 : 3.1,
+            18,
+            12,
+          ),
+          stone,
+        );
+        body.position.y = 9;
+        g.add(body);
+        for (const y of [5, 10, 15]) {
+          const ring = new T.Mesh(
+            new T.CylinderGeometry(2.9, 2.9, 0.35, 16),
+            trim,
+          );
+          ring.position.y = y;
+          g.add(ring);
+        }
+        g.add(
+          box(6, 0.4, 6, dark, 0, 18, 0),
+          box(3.5, 2.6, 3.5, glazing, 0, 19.4, 0),
+          box(5, 0.3, 5, trim, 0, 20.9, 0),
+        );
+      }
+      const plaque = label(identity.landmark.toUpperCase(), 7, 1.2);
+      plaque.position.set(0, 3, -3);
+      plaque.rotation.y = Math.PI;
+      g.add(plaque);
+      g.traverse((o) => {
+        if (o instanceof T.Mesh) o.castShadow = o.receiveShadow = true;
+      });
+      return g;
+    });
   // Small local batches; do not allocate route-wide instance buffers.
   const poleGeo = queue.retain(new T.BoxGeometry(0.11, 0.85, 0.12));
   const reflectorGeo = queue.retain(new T.BoxGeometry(0.12, 0.13, 0.025));

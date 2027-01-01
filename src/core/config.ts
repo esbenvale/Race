@@ -129,6 +129,7 @@ export interface SavedData {
   speedSense: number;
   wetRoad: boolean;
   reflections: boolean;
+  routeEvents: boolean;
   colorGrade: "Natural" | "Cinema" | "Neutral";
 }
 export function cleanBuild(raw: Partial<Build>): Build {
@@ -194,6 +195,7 @@ export function loadSave(): SavedData {
     speedSense: 1,
     wetRoad: true,
     reflections: true,
+    routeEvents: true,
     colorGrade: "Natural",
   };
   try {
@@ -230,6 +232,7 @@ export function loadSave(): SavedData {
         "particles",
         "wetRoad",
         "reflections",
+        "routeEvents",
       ] as const)
         if (typeof s[key] === "boolean") fresh[key] = s[key];
     }

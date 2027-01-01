@@ -67,6 +67,8 @@ export class Motorcycle {
   acceleration = 0;
   spec: BikeSpec;
   previous = { x: 0, y: 0, z: 0, heading: 0, lean: 0, pitch: 0 };
+  throttleInput = 0;
+  brakeInput = 0;
   airTime = 0;
   slideTime = 0;
   recoveryTime = 0;
@@ -98,6 +100,7 @@ export class Motorcycle {
     this.crashed = false;
     this.crashTime = 0;
     this.slip = 0;
+    this.throttleInput = this.brakeInput = 0;
     this.slideTime = 0;
     this.snapshot();
   }
@@ -129,6 +132,8 @@ export class Motorcycle {
     roadWidth: number,
     manual = false,
   ) {
+    this.throttleInput = input.brake > 0.05 ? 0 : clamp(input.throttle, 0, 1);
+    this.brakeInput = clamp(input.brake, 0, 1);
     this.snapshot();
     this.impactCooldown = Math.max(0, this.impactCooldown - dt);
     if (this.recoveryTime > 0) {
@@ -139,6 +144,7 @@ export class Motorcycle {
     const s = this.spec;
     const g = 9.81;
     if (this.crashed) {
+      this.throttleInput = this.brakeInput = 0;
       this.crashTime += dt;
       this.rpm = damp(this.rpm, this.spec.idle, 5, dt);
       this.wheelSpin += (this.speed / 0.315) * dt;

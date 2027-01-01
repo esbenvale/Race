@@ -96,7 +96,15 @@ export class WorldStream {
       .map((c) => ({ c, distance: distance(c) }))
       .sort((a, b) => {
         const priority = (c: Chunk) =>
-          c.id.startsWith("road:") ? 120 : c.id.startsWith("terrain:") ? 60 : 0;
+          c.id.startsWith("work-prop:")
+            ? 150
+            : c.id.startsWith("work-warning:")
+              ? 100
+              : c.id.startsWith("road:")
+                ? 120
+                : c.id.startsWith("terrain:")
+                  ? 60
+                  : 0;
         return a.distance - priority(a.c) - (b.distance - priority(b.c));
       });
     // Hysteresis avoids rebuilding at tile boundaries. Hard residency cap also
