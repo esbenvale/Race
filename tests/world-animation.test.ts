@@ -146,3 +146,61 @@ it("particle and skid-mark pools remain bounded and clear without allocating new
     else delete (globalThis as any).innerHeight;
   }
 });
+
+describe("endurance circuits", () => {
+  it.each(TRACKS.slice(5))(
+    "$name has measured length, detailed road sampling and a clear heightfield",
+    (info) => {
+      const track = new Track(info),
+        field = new Heightfield(track);
+      expect(track.length).toBeGreaterThan(4500);
+      expect(Number(info.lengthLabel)).toBeCloseTo(track.length / 1000, 1);
+      expect(track.length / track.count).toBeLessThanOrEqual(1.5);
+      for (let i = 0; i < track.count; i += 20) {
+        const p = track.samples[i];
+        expect(
+          field.height(p.position.x, p.position.z) - p.position.y,
+        ).toBeLessThan(0.5);
+      }
+      // Check rendered triangles as well as the source field: coarse triangles
+      // can otherwise bridge over a road even when sampled heights are safe.
+      const meshes = new Map<string, T.Mesh>(),
+        chunkSize = field.size / 8;
+      const ray = new T.Raycaster(),
+        mat = new T.MeshBasicMaterial({ side: T.DoubleSide });
+      try {
+        for (let i = 0; i < track.count; i += Math.floor(track.count / 30)) {
+          const p = track.samples[i].position;
+          const x = Math.floor((p.x - field.minX) / chunkSize),
+            z = Math.floor((p.z - field.minZ) / chunkSize),
+            key = `${x}:${z}`;
+          let mesh = meshes.get(key);
+          if (!mesh) {
+            const wx = field.minX + (x + 0.5) * chunkSize,
+              wz = field.minZ + (z + 0.5) * chunkSize;
+            mesh = new T.Mesh(
+              field.geometry(
+                wx,
+                wz,
+                chunkSize,
+                Math.ceil(24 * Math.min(2, field.size / 1900)),
+              ),
+              mat,
+            );
+            mesh.position.set(wx, 0, wz);
+            mesh.updateMatrixWorld();
+            meshes.set(key, mesh);
+          }
+          ray.set(new T.Vector3(p.x, p.y + 300, p.z), new T.Vector3(0, -1, 0));
+          const hit = ray.intersectObject(mesh)[0];
+          expect(hit).toBeDefined();
+          expect(hit.point.y - p.y).toBeLessThan(0.5);
+        }
+      } finally {
+        mat.dispose();
+        meshes.forEach((mesh) => mesh.geometry.dispose());
+      }
+    },
+    20000,
+  );
+});

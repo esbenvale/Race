@@ -39,7 +39,7 @@ describe("keyboard, gamepad and touch regression checks", () => {
     const { input } = setup();
     input.keys.add("KeyD");
     for (let i = 0; i < 30; i++) input.sample(1 / 60);
-    expect(input.steer).toBeGreaterThan(0.95);
+    expect(input.steer).toBeLessThan(-0.95);
     input.keys.add("KeyA");
     for (let i = 0; i < 20; i++) input.sample(1 / 60);
     expect(Math.abs(input.steer)).toBeLessThan(0.001);
@@ -58,7 +58,7 @@ describe("keyboard, gamepad and touch regression checks", () => {
       { connected: true, axes: [0.5], buttons: [] },
     ]);
     for (let i = 0; i < 30; i++) input.sample(1 / 60);
-    expect(input.steer).toBeGreaterThan(0.2);
+    expect(input.steer).toBeLessThan(-0.2);
     expect(input.gamepad).toBe(true);
   });
   it("a held camera button does not swallow a new shift or pause", () => {

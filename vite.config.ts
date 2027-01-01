@@ -1,5 +1,23 @@
 import { defineConfig } from "vitest/config";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+const version = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+).version;
+let revision = "local";
+try {
+  revision = execFileSync("git", ["rev-parse", "--short=7", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+} catch {
+  /* Source archives have no .git. */
+}
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+    __BUILD_REVISION__: JSON.stringify(revision),
+    __BUILD_DATE__: JSON.stringify(new Date().toISOString()),
+  },
   // GitHub project Pages serves this repository at /Race/, not the domain root.
   base: "/Race/",
   server: { host: "0.0.0.0", allowedHosts: true },

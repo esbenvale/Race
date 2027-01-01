@@ -20,7 +20,11 @@ it.each(TRACKS)(
       tracker = new LapTracker(0.99, 2);
     let maxOffset = 0,
       crashes = 0;
-    for (let i = 0; i < 300 * 120 && !tracker.finished; i++) {
+    for (
+      let i = 0;
+      i < Math.max(300, track.length / 10 + 60) * 120 && !tracker.finished;
+      i++
+    ) {
       const dt = 1 / 120,
         road = track.nearest(b.x, b.z, ai.hint);
       const c = ai.drive(

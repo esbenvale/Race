@@ -144,7 +144,7 @@ export class Graphics {
     this.composer.addPass(this.dof);
     this.blur = new VelocityBlurPass(this.depthCapture.target.texture);
     this.composer.addPass(this.blur);
-    const bloom = new UnrealBloomPass(new T.Vector2(800, 600), 0.16, 0.5, 1.4);
+    const bloom = new UnrealBloomPass(new T.Vector2(800, 600), 0.09, 0.45, 1.7);
     this.composer.addPass(bloom);
     this.fxaa = new ShaderPass(FXAAShader);
     this.composer.addPass(this.fxaa);
@@ -209,6 +209,17 @@ export class Graphics {
   }
   garage() {
     this.racing = false;
+    Object.assign(this.sun.shadow.camera, {
+      left: -5,
+      right: 5,
+      top: 5,
+      bottom: -5,
+      far: 40,
+    });
+    this.sun.position.set(-6, 11, 5);
+    this.sun.target.position.set(0, 0.8, 0);
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.sun.shadow.normalBias = 0.006;
     this.volume.enabled = false;
     this.blur.enabled = false;
     this.blur.reset();
@@ -226,21 +237,30 @@ export class Graphics {
   }
   race(sky: number, night = false) {
     this.racing = true;
+    Object.assign(this.sun.shadow.camera, {
+      left: -32,
+      right: 32,
+      top: 32,
+      bottom: -32,
+      far: 300,
+    });
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.sun.shadow.normalBias = 0.02;
     this.blur.reset();
     this.cameraHeadingReady = false;
     this.sky.visible = true;
-    this.scene.environmentIntensity = 0.4;
+    this.scene.environmentIntensity = 0.5;
     this.scene.background = null;
     const color = new T.Color(sky);
     (this.sky.material as T.ShaderMaterial).uniforms.bottom.value.copy(color);
     (this.sky.material as T.ShaderMaterial).uniforms.top.value.set(
       night ? 0x162337 : 0x527ea0,
     );
-    this.volume.uniforms.density.value = night ? 0.0026 : 0.0016;
-    this.scene.fog = new T.FogExp2(sky, night ? 0.0018 : 0.0011);
+    this.volume.uniforms.density.value = night ? 0.0022 : 0.00065;
+    this.scene.fog = new T.FogExp2(sky, night ? 0.0018 : 0.00055);
     this.garageLights.forEach((x) => (x.visible = false));
     this.sun.intensity = night ? 1.3 : 2.6;
-    this.fill.intensity = night ? 0.8 : 1.3;
+    this.fill.intensity = night ? 0.8 : 0.95;
     this.renderer.toneMappingExposure = night ? 1.2 : 1.0;
   }
   garageCamera(dt: number, menu: boolean) {

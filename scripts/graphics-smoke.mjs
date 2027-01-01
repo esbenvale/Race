@@ -47,11 +47,120 @@ try {
   await page.evaluate(() => {
     window.__RACE__.disposed = true;
   });
+  assert.match(
+    await page.getByTestId("app-version").textContent(),
+    new RegExp(
+      `v${JSON.parse(fs.readFileSync("package.json", "utf8")).version}`,
+    ),
+  );
+  if (process.env.SCREENSHOTS) {
+    fs.mkdirSync(".artifacts", { recursive: true });
+    await page.evaluate(() => {
+      const g = window.__RACE__;
+      g.graphics.setQuality("High");
+      g.graphics.garageYaw = -1.15;
+      g.graphics.garageZoom = 3.6;
+      g.graphics.garageCamera(2, false);
+      g.graphics.draw(0.016);
+    });
+    await page.screenshot({
+      path: ".artifacts/release-home.png",
+      timeout: 90000,
+    });
+    await page.evaluate(() => {
+      window.__RACE__.ui.root.style.visibility = "hidden";
+    });
+    await page.screenshot({
+      path: ".artifacts/release-model.png",
+      timeout: 90000,
+    });
+    await page.evaluate(() => {
+      window.__RACE__.ui.root.style.visibility = "";
+      window.__RACE__.graphics.setQuality("Low");
+    });
+  }
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const badge = page.getByTestId("app-version"),
+      bounds = await badge.boundingBox();
+    assert(await badge.isVisible());
+    assert(
+      bounds.x >= 0 && bounds.x + bounds.width <= width,
+      `Version fits ${width}px portrait`,
+    );
+  }
+  await page.setViewportSize({ width: 960, height: 640 });
   await page.locator('[data-action="select"]').first().click();
+  assert.equal(await page.locator(".track-card").count(), 8);
   await page.locator('[data-action="start"]').click();
   await page.locator(".race-top").waitFor();
+  // Regression: actual named buttons/keys must move the bike toward that side
+  // of a frozen riding camera; checking input signs alone missed the original bug.
+  for (const source of ["keyboard", "touch"])
+    for (const side of ["left", "right"]) {
+      await page.evaluate(() => {
+        const g = window.__RACE__,
+          b = g.bikes[0],
+          p = g.track.at(0);
+        g.running = false;
+        g.input.clear();
+        b.reset(
+          p.position.x,
+          p.position.y,
+          p.position.z,
+          Math.atan2(p.tangent.x, p.tangent.z),
+        );
+        b.speed = 25;
+        g.graphics.cameraHeadingReady = false;
+        g.graphics.raceCamera(b, 10);
+      });
+      const key = side === "left" ? "ArrowLeft" : "ArrowRight";
+      if (source === "keyboard") await page.keyboard.down(key);
+      else
+        await page
+          .locator(`[data-control="${side}"]`)
+          .dispatchEvent("pointerdown", { pointerId: 7 });
+      const projectedX = await page.evaluate(() => {
+        const g = window.__RACE__,
+          b = g.bikes[0],
+          camera = g.graphics.camera;
+        for (let i = 0; i < 120; i++) {
+          const input = g.input.sample(1 / 120);
+          b.step(
+            1 / 120,
+            { ...input, assisted: true },
+            g.track.nearest(b.x, b.z),
+            g.track.info.width,
+          );
+        }
+        return camera.position
+          .clone()
+          .set(b.x, b.y + 0.7, b.z)
+          .project(camera).x;
+      });
+      if (source === "keyboard") await page.keyboard.up(key);
+      else
+        await page
+          .locator(`[data-control="${side}"]`)
+          .dispatchEvent("pointerup", { pointerId: 7 });
+      assert(
+        projectedX * (side === "left" ? -1 : 1) > 0.02,
+        `${source} ${side}: ${projectedX}`,
+      );
+    }
+  console.log(
+    "PASS actual keyboard/touch left and right move toward the correct screen edge",
+  );
   const stats = await page.evaluate(() => {
     const g = window.__RACE__;
+    const p = g.track.at(0),
+      b = g.bikes[0];
+    b.reset(
+      p.position.x,
+      p.position.y,
+      p.position.z,
+      Math.atan2(p.tangent.x, p.tangent.z),
+    );
     g.running = false;
     g.control = {
       throttle: 0.7,
@@ -156,6 +265,57 @@ try {
     volume: window.__RACE__.graphics.volume.enabled,
   }));
   assert.deepEqual(disabled, { shadow: false, blur: false, volume: false });
+  // Start and render every new route through the real selector and lifecycle.
+  for (const index of [5, 6, 7]) {
+    await page.evaluate(() => {
+      const g = window.__RACE__;
+      g.leaveRace();
+      g.show("select");
+      g.graphics.setQuality("Low");
+    });
+    await page.locator(`[data-action="track"][data-value="${index}"]`).click();
+    await page.locator('[data-action="start"]').click();
+    await page.locator(".race-top").waitFor();
+    const route = await page.evaluate(() => {
+      const g = window.__RACE__;
+      g.running = false;
+      // Show the route beyond the paddock for scenery inspection.
+      const p = g.track.at(0.22),
+        b = g.bikes[0];
+      b.reset(
+        p.position.x,
+        p.position.y,
+        p.position.z,
+        Math.atan2(p.tangent.x, p.tangent.z),
+      );
+      g.models[0].animate(b, 1);
+      g.graphics.cameraHeadingReady = false;
+      g.graphics.raceCamera(b, 10);
+      g.graphics.draw(0.016);
+      return {
+        name: g.track.info.name,
+        length: g.track.length,
+        label: g.track.info.lengthLabel,
+        samples: g.track.count,
+        details: !!g.environment.getObjectByName(
+          "Pit garages and race control",
+        ),
+        instances: g.graphics.renderer.info.render.triangles,
+      };
+    });
+    assert(
+      route.length > 4500 &&
+        route.samples > 3000 &&
+        route.details &&
+        route.instances > 1000,
+    );
+    console.log("PASS long circuit", route);
+    if (process.env.SCREENSHOTS)
+      await page.screenshot({
+        path: `.artifacts/release-route-${index}.png`,
+        timeout: 90000,
+      });
+  }
   assert.deepEqual(errors, []);
   console.log(
     "PASS high rendering, shared scene depth, skeleton, terrain, instances, particles, mobile fallback and effect toggles; no WebGL errors",

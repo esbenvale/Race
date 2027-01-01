@@ -2,6 +2,17 @@
 
 A playable single-player WebGL motorcycle racing game, built in the repository root with **Three.js, TypeScript, Rapier 3D, and Vite**. Original procedural motorcycles, skeletal riders, circuits, textures, garage, and synthesized audio are included as source; no paid assets, accounts, API keys, or external asset services are needed.
 
+## v1.2.0 — direction fix, longer roads and visual refinement
+
+The homepage header now shows **v1.2.0** and the build’s Git revision; hover for its UTC build time. The stamp comes from the running JavaScript bundle, so an old cached build cannot claim the new release number. After the release is merged/deployed, refresh the public page and check that badge.
+
+- Fixed reversed keyboard, touch and gamepad steering: human screen directions are converted once into the +Z-forward world convention. AI/replay physics are unchanged. Browser tests now verify real travel toward the requested screen edge.
+- Reshaped the rider’s waist/ribcage/shoulders, leather panels, seams, back protector, neck, helmet chin/visor, knuckles and articulated boot/toe geometry. Added deterministic leather/rubber/carbon micro-bump surfaces and smoother wheels.
+- Replaced overlapping flat fairing panels with continuous curved bodywork; added a curved mudguard, radiator, fuel cap, fasteners and brake lines. Tightened garage shadow coverage and reduced fog/bloom washout.
+- Added three endurance maps (6.2 / 7.6 / 8.9 km), higher long-route road sampling, terrain detail scaled to map extent, cutout leaf clusters, biome-specific scenery, pit/control buildings, distance/sector posts, braking boards, reflectors and roadside landmarks.
+
+These are improvements to the procedural art pipeline, not scanned bikes/people or a claim of photorealism. Physical Android hardware and subjective handling evaluation still need real-device/user testing.
+
 ## Run
 
 Requires **Node.js 22.12+** and a browser with WebGL 2 / WebAssembly.
@@ -59,7 +70,7 @@ Automatic transmission is the default. Enable manual in Settings. Three riding c
 ### Modes
 
 - **Quick Race** — three laps against four opponents.
-- **Championship** — five rounds, rotating through all circuits; 25/20/16/13/11 points per round, cumulative standings.
+- **Championship** — five rounds, rotating through five consecutive circuits from your selected starting map; 25/20/16/13/11 points per round, cumulative standings.
 - **Time Trial** — three solo timed laps, local personal bests.
 - **Practice** — unlimited laps; end the session from Pause.
 - **Free Ride** — unlimited riding with clocks and competitive overlays hidden; end from Pause.
@@ -68,7 +79,15 @@ All sessions support pause/restart, automatic crash recovery, results, and a cin
 
 ### Circuits
 
-Five original, closed, spline-based routes: **Valle Veloce** (Italian circuit), **Col de l’Aigle** (mountain pass), **Costa del Sol** (coastal road), **Midnight District** (urban circuit), and **Sierra Kartódromo** (technical hairpins). They have individual widths, elevation, banking, grip boundaries, scenery, curbs, solid barriers, grid markings and a finish gantry. These are fictional courses, not licensed reproductions.
+Eight original, closed, spline-based routes. The original five are: **Valle Veloce** (Italian circuit), **Col de l’Aigle** (mountain pass), **Costa del Sol** (coastal road), **Midnight District** (urban circuit), and **Sierra Kartódromo** (technical hairpins). They have individual widths, elevation, banking, grip boundaries, scenery, curbs, solid barriers, grid markings and a finish gantry. These are fictional courses, not licensed reproductions.
+
+| New endurance circuit                  | Measured lap length | Details                                                     |
+| -------------------------------------- | ------------------- | ----------------------------------------------------------- |
+| Blackwood Endurance · Scottish Borders | 6.2 km              | Forest sweepers, stone cottages, distance markers           |
+| Red Mesa Run · Arizona                 | 7.6 km              | Sandstone outcrops, desert scrub, long straights            |
+| Fjordline Tourist · Vestland           | 8.9 km              | Highland elevation, pine forests, timber chalets and a lake |
+
+Lengths shown in the selector are measured from the actual closed 3D spline, not hand-entered labels. New roads preserve ~1.5 m sampling; their length is not an oversized visual backdrop. They work with every existing mode, checkpoints, AI, barriers, replay and per-track local bests.
 
 Sixteen sequential, forward-direction checkpoints validate a lap. Cutting across the terrain, missing a checkpoint, or recovering invalidates the current lap. A valid lap is required to finish a race. Best valid laps persist per circuit on this device.
 
@@ -114,7 +133,7 @@ src/
 - Shadows, volumetrics, particles and motion blur have persistent controls. Low skips postprocessing/dynamic shadows/grass and reduces terrain detail earlier; devices without floating-point color targets also fall back to Low; Auto can fall back to Low. Soft contact decals preserve grounding on Low.
 - Damped, look-ahead cameras with dynamic FOV and subtle lean inclination.
 - Web Audio engine harmonics, class-dependent firing cadence, RPM/load filtering, shift ticks, exhaust-like low harmonics, wind and friction noise. Audio is synthesized, not sampled from real engines.
-- **Heightmaps / tessellation:** deterministic CPU heightfields with road-safe shoulders, circuit-specific relief, slope/altitude vertex coloring, surface detail and 64 terrain LOD tiles. Geometry uses 24/8/4 subdivisions according to distance. This is adaptive pre-subdivided geometry, not hardware tessellation (which WebGL does not expose).
+- **Heightmaps / tessellation:** deterministic CPU heightfields with road-safe shoulders, circuit-specific relief, slope/altitude vertex coloring, surface detail and 64 terrain LOD tiles. Geometry uses 24/8/4 subdivisions according to distance, scaled up to 2× on the larger maps. This is adaptive pre-subdivided geometry, not hardware tessellation (which WebGL does not expose).
 - **Instancing / scattering:** seeded vegetation, rocks and wind-animated grass positioned on the heightfield, with slope, water and road exclusion; spatially tiled batches allow frustum culling instead of drawing an entire forest as one giant batch.
 - **Particles:** reusable pools for soft dust, tire smoke and impact sparks, plus 256 fading instanced skid marks. Physics slip/surface/crash/braking state drives emission. Particles are not spawned as disposable meshes.
 - GPU instancing for rails, curbs, trees and spectators; frustum culling; terrain LOD; bounded particle and replay pools; explicit geometry/material/texture disposal; async WASM startup; frame-rate profiling and automatic quality reduction.
@@ -125,9 +144,10 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 
 ## Verification
 
-**51 automated tests** cover:
+**78 automated tests** cover:
 
 - Engine/gear behavior, deterministic stepping, countersteering, force-driven cornering.
+- Screen-space left/right travel for keyboard, touch and gamepad at three headings, including the original reversed-steering regression.
 - Steering release/reversal, render-rate-independent input smoothing, sensitivity, analog deadzones, assisted corner braking, sparse gamepad slots, independent button edges, blocked gamepad APIs and multi-touch ownership after cancellation/focus loss.
 - Heightfield reproducibility/relief, real tessellation density, terrain road clearance, tile-instanced scatter exclusion, smooth fairing geometry, rider hierarchy/grip positions, crash-pose reach, shared postprocessing depth and bounded particle/skid pools.
 - Measurable upgrade acceleration and stopping changes, off-road grip and load transfer.
@@ -139,6 +159,6 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 
 The Chromium browser suite checks WebGL startup, High rendering, real customization, performance tuning, saved builds, race movement/opponents, pause/settings, results/replays, persistence after reload, landscape touch press/cancel/release and browser error capture. It is desktop/touch-emulated verification, not a replacement for physical Android device testing or human handling evaluation.
 
-`npm run test:graphics` starts and closes its own Vite test server, renders the complete High pipeline, reads back the captured scene-depth buffer, and checks the live skeleton, 64 LOD tiles, thousands of instances and particle emission. It then tests Low fallback and individual effects disabled, capturing browser/WebGL errors. Set `SCREENSHOTS=1` to capture `.artifacts/graphics-high.png`. The Pages workflow runs it before deployment.
+`npm run test:graphics` starts and closes its own Vite test server, renders the complete High pipeline, reads back the captured scene-depth buffer, and checks the live skeleton, 64 LOD tiles, thousands of instances and particle emission. It then tests Low fallback and individual effects disabled, the homepage version badge, actual keyboard/touch travel and startup/rendering of all three new circuits, capturing browser/WebGL errors. Set `SCREENSHOTS=1` to capture `.artifacts/graphics-high.png`. The Pages workflow runs it before deployment.
 
 GitHub Actions runs type checking, production compilation, simulation tests and dependency audit. The Pages workflow additionally tests the exact built files on a strict static server under `/Race/`, checks for missing JS/CSS, starts a race, pauses it, and exercises missing-module and startup-timeout error paths before deploying. The in-game Rider’s Guide includes the controls and basic cornering advice.

@@ -548,7 +548,7 @@ button:active {
 }
 .track-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 13px;
 }
 .track-card {
@@ -2432,7 +2432,7 @@ kbd {
     padding-bottom: 10px;
   }
   .track-grid {
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 8px;
   }
   .track-card {
@@ -2775,4 +2775,43 @@ kbd {
   right: auto;
   margin: 0 5.5%;
   flex-shrink: 0;
+}
+
+.app-version {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex-shrink: 0;
+  color: var(--lime);
+  font: 600 12px/1.1 monospace;
+  letter-spacing: 0.02em;
+}
+.app-version small {
+  color: #b1bdb4;
+  font-size: 9px;
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .topbar {
+    gap: 14px;
+  }
+  .topbar nav {
+    gap: 14px;
+  }
+  .topbar .brand {
+    font-size: 30px;
+  }
+  .header-right {
+    gap: 8px;
+  }
+  .app-version {
+    font-size: 10px;
+  }
+  .app-version small {
+    font-size: 8px;
+  }
+}
+@media (max-width: 380px) and (orientation: portrait) {
+  .topbar nav button:first-child {
+    display: none;
+  }
 }
