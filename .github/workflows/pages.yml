@@ -29,10 +29,12 @@ jobs:
       - run: npm test
       - run: npm run build
       # Serve only dist/ at /Race/ with no SPA fallback. Test the actual artifact.
+      - run: npm run test:credits
       - run: npm run test:pages
       - run: npm run test:graphics
       - run: npm run test:visuals
       - run: npm run test:rigs
+      - run: npm run test:nature
       - run: npm run test:roadcraft
       - run: npm run test:audio
       - uses: actions/upload-pages-artifact@v3

@@ -51,7 +51,7 @@ describe("sourced photographic PBR texture sets", () => {
       expect(terrain.map!.colorSpace).toBe(T.SRGBColorSpace);
       expect(terrain.normalMap!.colorSpace).toBe(T.NoColorSpace);
       expect(terrain.roughnessMap!.colorSpace).toBe(T.NoColorSpace);
-      expect(loader).toHaveBeenCalledTimes(3);
+      expect(loader).toHaveBeenCalledTimes(4); // Terrain adds the pooled triplanar rock albedo.
       const asphalt = asphaltMaterial(stream).material;
       expect(asphalt.normalMap).not.toBeNull();
       expect(asphalt.bumpMap).toBeNull();

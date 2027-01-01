@@ -1,4 +1,5 @@
 import * as T from "three";
+import { addNatureInstances, type NatureInstance } from "./NatureModels";
 import { photoTexture } from "./PhotoMaterials";
 import { WorldStream } from "./WorldStream";
 import { leafCluster, branchingTrunk } from "./Foliage";
@@ -145,6 +146,11 @@ export function createScattering(field: Heightfield, stream?: WorldStream) {
           grass: [] as Instance[],
         };
         const chunk = new T.Group();
+        const realTrees: NatureInstance[] = [];
+        const realStones: NatureInstance[] = [];
+        const undergrowth: NatureInstance[] = [];
+        const fallbackTrees: T.InstancedMesh[] = [];
+        const fallbackStones: T.InstancedMesh[] = [];
         for (let i = 0; i < (urban ? 8 : 90); i++) {
           const x = (tx + rng()) * tileSize,
             z = (tz + rng()) * tileSize;
@@ -177,9 +183,28 @@ export function createScattering(field: Heightfield, stream?: WorldStream) {
           });
           if (i % 5 === 0) {
             const size = 0.5 + rng() * 2;
-            tile.stone.push(entry(size * 1.3, size * 0.65, size, size * 0.25));
+            const stone = entry(size * 1.3, size * 0.65, size, size * 0.25);
+            tile.stone.push(stone);
+            realStones.push({
+              ...stone,
+              y: y - size * 0.1,
+              sx: size * 1.6,
+              sy: size,
+              sz: size * 1.6,
+            });
           } else if (i % 4 === 0 && !urban) {
             const h = desert ? 0.8 + rng() * 1.1 : 6 + rng() * 9;
+            if (!desert)
+              realTrees.push({
+                x,
+                y: y - 0.12,
+                z,
+                sx: h,
+                sy: h,
+                sz: h,
+                yaw: rng() * Math.PI * 2,
+                tint: 0.9 + rng() * 0.18,
+              });
             tile.trunk.push(
               entry(0.13 + h * 0.01, h * 0.58, 0.13 + h * 0.01, h * 0.28),
             );
@@ -203,8 +228,12 @@ export function createScattering(field: Heightfield, stream?: WorldStream) {
                   tile.tree.push(canopy);
               }
             }
-          } else if (!urban && !desert && distance < 90)
-            tile.grass.push(entry(0.6 + rng(), 0.5 + rng(), 0.6 + rng()));
+          } else if (!urban && !desert && distance < 90) {
+            const clump = entry(0.6 + rng(), 0.5 + rng(), 0.6 + rng());
+            tile.grass.push(clump);
+            if (i % 7 === 0)
+              undergrowth.push({ ...clump, sx: 0.8, sy: 0.8, sz: 0.8 });
+          }
         }
         const dummy = new T.Object3D(),
           color = new T.Color();
@@ -250,7 +279,18 @@ export function createScattering(field: Heightfield, stream?: WorldStream) {
             wind.value = performance.now() * 0.001;
           };
           chunk.add(mesh);
+          if (kind === "trunk" || kind === "tree") fallbackTrees.push(mesh);
+          if (kind === "stone") fallbackStones.push(mesh);
         }
+        addNatureInstances(
+          queue,
+          chunk,
+          alpine ? ((tx + tz) % 2 === 0 ? "pine" : "fir") : "broadleaf",
+          realTrees,
+          fallbackTrees,
+        );
+        addNatureInstances(queue, chunk, "boulder", realStones, fallbackStones);
+        addNatureInstances(queue, chunk, "ground-pine", undergrowth);
         return chunk;
       });
     }

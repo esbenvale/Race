@@ -44,6 +44,12 @@ export class WorldStream {
   evicted = 0;
   lastBuilt = 0;
   disposed = false;
+  private disposalListeners: (() => void)[] = [];
+
+  onDispose(listener: () => void) {
+    if (this.disposed) listener();
+    else this.disposalListeners.push(listener);
+  }
   constructor(readonly owner: T.Group) {
     owner.userData.stream = this;
   }
@@ -150,6 +156,7 @@ export class WorldStream {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.disposalListeners.splice(0).forEach((listener) => listener());
     for (const c of this.chunks)
       if (c.object) {
         release(c.object, this.shared);

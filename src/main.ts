@@ -135,8 +135,9 @@ class Game {
   }
   show(screen: Screen) {
     const garage =
-      ["home", "garage", "select", "help", "settings"].includes(screen) &&
-      !this.environment?.visible;
+      ["home", "garage", "select", "help", "settings", "credits"].includes(
+        screen,
+      ) && !this.environment?.visible;
     this.garage.visible = garage;
     this.preview.root.visible = garage;
     this.graphics.camera.up.set(0, 1, 0);
@@ -290,7 +291,8 @@ class Game {
       this.show("garage");
       return;
     }
-    if (action === "settings" || action === "help") {
+    if (action === "settings" || action === "help" || action === "credits") {
+      if (action === this.ui.screen) return;
       this.returnScreen = this.ui.screen;
       if (this.running) this.pause();
       this.show(action);
@@ -300,7 +302,9 @@ class Game {
       this.show(
         this.returnScreen === "racing"
           ? "pause"
-          : this.returnScreen === "settings" || this.returnScreen === "help"
+          : this.returnScreen === "settings" ||
+              this.returnScreen === "help" ||
+              this.returnScreen === "credits"
             ? "home"
             : this.returnScreen,
       );

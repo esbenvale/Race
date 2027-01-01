@@ -43,7 +43,12 @@ try {
   });
   assert.match(
     await page.locator('[data-testid="app-version"]').innerText(),
-    /1\.5\.0/,
+    new RegExp(
+      JSON.parse(fs.readFileSync("package.json", "utf8")).version.replaceAll(
+        ".",
+        "\\.",
+      ),
+    ),
   );
   await page.getByRole("button", { name: "Explore garage" }).click();
   await page.getByLabel("Motorcycle class").selectOption("Supersport");

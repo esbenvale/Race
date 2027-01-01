@@ -115,9 +115,33 @@ export function groundMaterial(
   );
   mat.userData.photoSurface = surface;
   if (worldAligned) {
+    const rockColor = photoTexture("pbr/gravel/color.jpg", stream, true);
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.terrainRockColor = { value: rockColor };
       shader.vertexShader =
-        "varying vec3 terrainWorld;\n" + shader.vertexShader;
+        "varying vec3 terrainWorld; varying vec3 terrainSurfaceNormal;\n" +
+        shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <beginnormal_vertex>",
+        "#include <beginnormal_vertex>\nterrainSurfaceNormal=normalize(mat3(modelMatrix)*objectNormal);",
+      );
+      shader.fragmentShader =
+        "varying vec3 terrainWorld; varying vec3 terrainSurfaceNormal; uniform sampler2D terrainRockColor;\n" +
+        shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        vec3 terrainWeights=pow(abs(normalize(terrainSurfaceNormal)),vec3(4.));
+        terrainWeights/=max(dot(terrainWeights,vec3(1.)),.001);
+        vec3 rockAlbedo=texture2D(terrainRockColor,terrainWorld.yz*.18).rgb*terrainWeights.x
+          +texture2D(terrainRockColor,terrainWorld.xz*.18).rgb*terrainWeights.y
+          +texture2D(terrainRockColor,terrainWorld.xy*.18).rgb*terrainWeights.z;
+        float macroPatch=sin(terrainWorld.x*.031+sin(terrainWorld.z*.023)*2.)*sin(terrainWorld.z*.047);
+        diffuseColor.rgb*=mix(vec3(.64,.72,.59),vec3(1.08,1.01,.84),macroPatch*.5+.5);
+        float rockSlope=smoothstep(.18,.58,1.-abs(normalize(terrainSurfaceNormal).y));
+        diffuseColor.rgb=mix(diffuseColor.rgb,rockAlbedo*.66,rockSlope*.9);
+      `,
+      );
       shader.vertexShader = shader.vertexShader.replace(
         "#include <uv_vertex>",
         `#include <uv_vertex>
@@ -134,8 +158,6 @@ export function groundMaterial(
       `,
       );
       if (snow) {
-        shader.fragmentShader =
-          "varying vec3 terrainWorld;\n" + shader.fragmentShader;
         shader.fragmentShader = shader.fragmentShader.replace(
           "#include <color_fragment>",
           `#include <color_fragment>

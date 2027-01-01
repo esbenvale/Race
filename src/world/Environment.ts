@@ -1,4 +1,5 @@
 import * as T from "three";
+import { guardrailGeometry } from "./RoadDetail";
 import {
   asphaltMaterial,
   groundMaterial,
@@ -164,6 +165,8 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
     curbsB: Parameters<typeof instances>[2] = [],
     rails: Parameters<typeof instances>[2] = [],
     posts: Parameters<typeof instances>[2] = [],
+    bolts: Parameters<typeof instances>[2] = [],
+    reflectors: Parameters<typeof instances>[2] = [],
     spectators: Parameters<typeof instances>[2] = [];
   for (let i = 0; i < track.count; i += 3) {
     const p = track.samples[i],
@@ -189,7 +192,24 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
         s: new T.Vector3(0.15, 0.6, len * 1.05),
         r: yaw,
       });
-      if (i % 9 === 0)
+      if (i % 9 === 0) {
+        for (const y of [0.66, 0.94])
+          bolts.push({
+            p: p.position
+              .clone()
+              .addScaledVector(p.normal, s * (edge + 2.92))
+              .add(new T.Vector3(0, y, 0)),
+            s: new T.Vector3(0.045, 0.055, 0.055),
+            r: yaw,
+          });
+        reflectors.push({
+          p: p.position
+            .clone()
+            .addScaledVector(p.normal, s * (edge + 2.89))
+            .add(new T.Vector3(0, 0.8, 0)),
+          s: new T.Vector3(0.035, 0.11, 0.19),
+          r: yaw,
+        });
         posts.push({
           p: p.position
             .clone()
@@ -198,11 +218,21 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
           s: new T.Vector3(0.13, 1.5, 0.14),
           r: yaw,
         });
+      }
     }
   }
   instances(new T.BoxGeometry(), white, curbsA, group, stream);
   instances(new T.BoxGeometry(), red, curbsB, group, stream);
-  instances(new T.BoxGeometry(), rail, rails, group, stream);
+  instances(guardrailGeometry(), rail, rails, group, stream);
+  instances(new T.BoxGeometry(), dark, bolts, group, stream);
+  const reflectorMaterial = new T.MeshStandardMaterial({
+    color: 0xf3ad3e,
+    roughness: 0.3,
+    metalness: 0.12,
+    emissive: 0xc16813,
+    emissiveIntensity: 0.12,
+  });
+  instances(new T.BoxGeometry(), reflectorMaterial, reflectors, group, stream);
   instances(new T.BoxGeometry(), dark, posts, group, stream);
   const standMat = material(0x9aa4a1, 0.3, 0.65),
     seatMat = material(0x536960, 0.1, 0.65);

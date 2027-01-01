@@ -25,13 +25,13 @@ Original license pages: https://docs.ambientcg.com/license/ and https://polyhave
 
 [`TEXTURES.json`](TEXTURES.json) records the original pages, authors, pinned GitHub distribution revisions, file sizes and SHA-256 hashes of all twelve asphalt/grass/gravel/sand maps. All were checked against the mirrors' published manifests. Only color maps are sRGB; normal/roughness maps are linear data. Terrain maps use world-aligned four-metre repeats, not one image stretched over a whole mountain. Texture objects are shared per active world and disposed on exit. Only the biome-appropriate set is requested, plus nearby road/gravel materials.
 
-## Blouberg Sunrise 2 HDR panorama (1024 px)
+## Previous Blouberg Sunrise 2 HDR panorama (1024 px; retained, no longer selected)
 
 - Source collection: Poly Haven / formerly HDRI Haven.
 - Original: https://polyhaven.com/a/blouberg_sunrise_2
 - License: CC0-1.0, https://creativecommons.org/publicdomain/zero/1.0/
 - Distribution source: https://github.com/mrdoob/three.js/blob/dev/examples/textures/equirectangular/blouberg_sunrise_2_1k.hdr
-- Renamed `sky/blouberg-sunrise.hdr`. Unmodified radiance HDR image. Used as the daylight sky above a fog-blended horizon (photographed foreground buildings are excluded) and as PMREM-filtered image-based lighting; night uses the existing dark sky with dimmed HDR illumination.
+- Renamed `sky/blouberg-sunrise.hdr`. Unmodified radiance HDR image. Replaced in the renderer by the pure-sky HDR below, because its photographed buildings could still appear above terrain. Retained as an attributed source asset, not requested by the game.
 
 ## Bark and rock PBR textures
 
@@ -41,9 +41,26 @@ Original license pages: https://docs.ambientcg.com/license/ and https://polyhave
 - Rock sources: https://github.com/BabylonJS/Assets/tree/master/meshes/Demos/UnderWaterScene/rocks/rockMat1 (`baseColor.jpg`, `normal.jpg`, `orm.jpg`).
 - Renamed `nature/bark-*` and `nature/rock-*`. Unmodified texture files; applied to this game's original procedural geometries. Roughness uses the green channel of the rock ORM texture; rocks are dielectric rather than metallic.
 
-## Important provenance distinction
+## Imported nature geometry — v1.5.1
 
-The trees and rocks in this release have **procedural meshes with photographic/PBR textures**. They are **not claimed to be photoscanned meshes**. No unlicensed web photos, fake scan labels, or AI-generated images are included. Genuine photogrammetry tree/rock models remain outside this release until appropriately licensed source meshes are selected.
+The nearby scenery now replaces its procedural loading fallback with actual imported models. [`models/nature/MANIFEST.json`](models/nature/MANIFEST.json) records pinned distribution revisions, exact output hashes/sizes, triangle counts, licenses and conversion changes.
+
+- **Broadleaf:** BabylonJS Assets contributors, [Trees source](https://github.com/BabylonJS/Assets/tree/45ed004fdd76b7291b6ce89c511554ecd1ca1eb5/meshes/Trees), **CC-BY-4.0**. Converted `Tree1_LOD0` from `rawtrees.babylon`; mirrored handedness/winding and converted UV convention, normalized height/base, embedded the original leaf atlas, bark and normal maps. This is not claimed to be scanned geometry. Attribution license text is `CC-BY-4.0.txt`.
+- **Pine/fir saplings and small pine groundcover:** Poly Haven, [Pine Forest collection](https://polyhaven.com/collections/pine_forest), **CC0-1.0**. Extracted the `pine_sapling_medium_b`, `fir_sapling_medium_c` and `pine_sapling_small_c` prototypes from the [pinned Babylon distribution](https://github.com/BabylonJS/Assets/tree/45ed004fdd76b7291b6ce89c511554ecd1ca1eb5/meshes/PineForest), whose folder explicitly overrides the repository license to CC0. Removed the rest of the forest scene and all world-instance transforms; preserved twig geometry/UVs and its original 512px KTX2 textures. Bark-only simplification does not collapse thin needles.
+- **Boulder 01:** Poly Haven, [original](https://polyhaven.com/a/boulder_01), **CC0-1.0**, [pinned mirror](https://github.com/zuujis-cc0/polyhaven-models-nature/tree/5ee24cbc9ecffd4b83c6ef56191fc839acadd397/boulder_01/1k). Imported source geometry, normalized base/height, UV-aware simplification and original 1K color/OpenGL-normal/ARM textures. Not a distorted sphere.
+- **Transcoding:** Basis Universal, Binomial LLC, Apache-2.0 (`models/nature/BASIS-LICENSE.txt`); Three.js integration MIT (`models/nature/THREE-LICENSE.txt`). Both worker JS and WASM are local. A GPU-compatible texture format is selected without changing the model.
+
+`npm run assets:nature` reproduces the extraction using pinned GitHub sources. The downloaded source forest lives only in ignored `.artifacts/`, not in the shipped game. Model requests start inside resident tile factories, once per model per world. Original procedural detail remains during loading or a failed request. Late results never reattach evicted tiles; resources and transcoder workers are released on exit. Desktop and touch use identical geometry.
+
+## Evening Road 01 pure-sky HDR (1024 px)
+
+- Distribution attribution: BabylonJS Assets contributors / Microsoft, [pinned source](https://github.com/BabylonJS/Assets/blob/45ed004fdd76b7291b6ce89c511554ecd1ca1eb5/ibl/evening_road_01_puresky_1k.hdr).
+- Redistributed under the collection's **CC-BY-4.0** license; text included as `CC-BY-4.0.txt`.
+- Renamed `sky/evening-road-puresky.hdr`, unmodified. Pure-sky capture used both for sky rendering and PMREM lighting; no photographed foreground buildings. Night retains its dark procedural sky with dimmed image lighting. Byte/hash provenance is in `sky/MANIFEST.json`.
+
+## Provenance distinction
+
+Trees and boulders above now use imported source geometry. Desert shrub/loading fallbacks, terrain, roads, urban structures, motorcycles and riders remain original procedural geometry. No proprietary racing-game assets, unlicensed photos, fake scan labels or AI-generated images are included. This asset update is not a claim of photorealism or commercial-game visual parity.
 
 ## Rider leather — photographic 1K PBR
 
