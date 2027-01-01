@@ -2815,3 +2815,180 @@ kbd {
     display: none;
   }
 }
+
+/* Roadcraft: small safety cues above the action; no opaque racing-line overlays. */
+.event-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  margin-top: 12px;
+}
+.event-option input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--lime);
+}
+.event-option small,
+.session-rules {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0;
+}
+.roadcraft-hud {
+  position: absolute;
+  top: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 6px;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 2px 4px #000;
+}
+.roadcraft-hud span {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+.roadcraft-hud b {
+  color: #ffd28c;
+  font-size: 13px;
+  min-height: 16px;
+}
+.roadcraft-hud small {
+  font-size: 10px;
+  opacity: 0.8;
+}
+.upgrade-comparison {
+  display: grid;
+  gap: 9px;
+  padding: 15px;
+  border: 1px solid #c1f66344;
+  background: #c1f6630a;
+  margin-bottom: 18px;
+  font-size: 12px;
+}
+.upgrade-comparison b {
+  color: var(--lime);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+.upgrade-comparison small {
+  opacity: 0.65;
+  line-height: 1.5;
+}
+.replay-panel {
+  position: absolute;
+  bottom: 22px;
+  left: 3%;
+  width: 94%;
+  padding: 18px;
+  background: #101918ed;
+  border: 1px solid #66746666;
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+}
+.replay-telemetry {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.replay-telemetry strong {
+  color: var(--lime);
+  font-size: 20px;
+}
+.replay-timeline {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin: 14px 0;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+.replay-timeline input {
+  grid-column: 1/-1;
+  width: 100%;
+  height: 26px;
+  accent-color: var(--lime);
+}
+.replay-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.replay-buttons button,
+.replay-markers button {
+  padding: 10px 14px;
+  background: #29352d;
+  border: 1px solid #65756155;
+  color: #f1f1e9;
+  min-height: 44px;
+}
+.replay-buttons label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+}
+.replay-buttons select {
+  padding: 9px;
+  background: #222f29;
+  color: #eee;
+  border: 1px solid #566451;
+  min-height: 44px;
+}
+.replay-buttons input {
+  width: 85px;
+  accent-color: var(--lime);
+}
+.replay-markers {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 10px;
+  color: #a7b5aa;
+}
+.replay-markers button {
+  white-space: nowrap;
+  min-height: 34px;
+  font-size: 10px;
+}
+@media (max-height: 550px), (max-width: 700px) {
+  .replay-panel {
+    bottom: 8px;
+    padding: 10px;
+  }
+  .replay-buttons {
+    gap: 6px;
+  }
+  .replay-buttons label {
+    font-size: 10px;
+  }
+  .replay-telemetry {
+    gap: 10px;
+    font-size: 10px;
+  }
+  .replay-markers {
+    max-height: 38px;
+  }
+  .roadcraft-hud {
+    top: 75px;
+    width: 48%;
+  }
+  .roadcraft-hud span {
+    font-size: 10px;
+  }
+  .roadcraft-hud b {
+    font-size: 11px;
+  }
+  .roadcraft-hud small {
+    font-size: 9px;
+  }
+}

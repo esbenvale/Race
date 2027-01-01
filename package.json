@@ -1,6 +1,6 @@
 {
   "name": "race-motorcycle",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -15,7 +15,8 @@
     "test:graphics": "node scripts/graphics-smoke.mjs",
     "test:visuals": "node scripts/visual-upgrade.mjs",
     "test:rigs": "node scripts/rigs-audio.mjs",
-    "test:audio": "node scripts/audio-design.mjs"
+    "test:audio": "node scripts/audio-design.mjs",
+    "test:roadcraft": "node scripts/roadcraft.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",

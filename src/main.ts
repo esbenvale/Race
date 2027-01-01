@@ -25,8 +25,9 @@ import { RaceAudio } from "./systems/Audio";
 import { RacerAI } from "./systems/AI";
 import { LapTracker, rankEntries, type RaceEntry } from "./systems/Race";
 import { Effects } from "./systems/Effects";
-import { Replay } from "./systems/Replay";
-import { UI, icon, type Screen } from "./ui/UI";
+import { RouteEvents } from "./world/RouteEvents";
+import { Replay, ReplayClock } from "./systems/Replay";
+import { UI, type Screen } from "./ui/UI";
 class Game {
   save = loadSave();
   ui = new UI();
@@ -61,7 +62,11 @@ class Game {
   buildTimer = 0;
   replay!: Replay;
   replaying = false;
-  replayTime = 0;
+  replayClock = new ReplayClock();
+  replayFocus = 0;
+  replayCamera = "Orbit";
+  savedCameraMode = 0;
+  routeEvents = new RouteEvents(this.track, false);
   disposed = false;
   garagePointer = new Map<number, { x: number; y: number }>();
   pinchDistance = 0;
@@ -121,7 +126,9 @@ class Game {
       this.preview.dispose();
     }
     this.preview = new BikeModel(
-      this.comparison ? DEFAULT_BUILD : this.save.current,
+      this.comparison
+        ? { ...DEFAULT_BUILD, bike: this.save.current.bike }
+        : this.save.current,
     );
     this.graphics.scene.add(this.preview.root);
     this.preview.root.visible = !this.environment?.visible;
@@ -138,6 +145,39 @@ class Game {
     if (screen === "racing") this.input.bindTouch(this.ui.root);
   }
   async action(action: string, value?: any) {
+    if (this.replaying && action.startsWith("replay-")) {
+      if (action === "replay-toggle") {
+        if (this.replayClock.time >= this.replay.endTime) this.seekReplay(0);
+        this.replayClock.paused = !this.replayClock.paused;
+      }
+      if (action === "replay-seek") this.seekReplay(Number(value));
+      if (action === "replay-skip")
+        this.seekReplay(this.replayClock.time + Number(value));
+      if (action === "replay-param") {
+        if (value.key === "time") this.seekReplay(Number(value.value));
+        if (
+          value.key === "rate" &&
+          [0.25, 0.5, 1, 2].includes(Number(value.value))
+        )
+          this.replayClock.rate = Number(value.value);
+        if (value.key === "focus")
+          this.replayFocus = clamp(
+            Math.floor(Number(value.value) || 0),
+            0,
+            this.bikes.length - 1,
+          );
+        if (
+          value.key === "camera" &&
+          ["Orbit", "Chase", "Rider"].includes(value.value)
+        ) {
+          this.replayCamera = value.value;
+          this.graphics.cameraHeadingReady = false;
+        }
+        if (value.key === "zoom")
+          this.graphics.replayZoom = clamp(Number(value.value) || 1, 0.65, 1.7);
+      }
+      return;
+    }
     if (action === "mute") {
       this.save.muted = !this.save.muted;
       this.audio.setMuted(this.save.muted);
@@ -304,7 +344,11 @@ class Game {
     if (action === "compare") {
       this.comparison = !this.comparison;
       this.rebuildPreview();
-      this.ui.updateSpecs(this.comparison ? DEFAULT_BUILD : this.save.current);
+      this.ui.updateSpecs(
+        this.comparison
+          ? { ...DEFAULT_BUILD, bike: this.save.current.bike }
+          : this.save.current,
+      );
       this.ui.toast(
         this.comparison
           ? "Showing stock specification · tap Compare to return"
@@ -363,15 +407,21 @@ class Game {
       this.replaying = true;
       this.effects.clear();
       this.models.forEach((m) => m.crashRig.reset());
-      this.replayTime = 0;
+      this.replayClock = new ReplayClock();
+      this.replayFocus = 0;
+      this.replayCamera = "Orbit";
+      this.graphics.replayZoom = 1;
+      this.savedCameraMode = this.graphics.cameraMode;
       this.running = true;
       this.input.clear();
-      this.ui.root.innerHTML = `<div class="race-top"><div class="race-brand">RACE<span>®</span></div><div class="race-meta"><span class="micro">CINEMATIC REPLAY</span><span>${TRACKS[this.trackIndex].name.toUpperCase()} · 20 HZ TELEMETRY</span></div>${this.ui.muteButton(this.save.muted)}<button class="secondary" data-action="end-replay">BACK TO RESULTS ${icon("close", 15)}</button></div>`;
+      this.ui.replayControls(this.replay, this.entries, this.save.muted);
       return;
     }
     if (action === "end-replay") {
       this.replaying = false;
       this.running = false;
+      this.graphics.cameraMode = this.savedCameraMode;
+      this.models.forEach((m) => m.setFirstPerson(false));
       this.ui.render(
         "results",
         this.save,
@@ -381,6 +431,35 @@ class Game {
       );
       return;
     }
+  }
+  seekReplay(time: number) {
+    this.replayClock.seek(time, this.replay.endTime);
+    this.effects.clear();
+    this.models.forEach((m) => m.crashRig.reset());
+    this.replay.apply(this.replayClock.time, this.bikes);
+    const crashAge = Math.max(
+      0,
+      ...this.bikes.map((b) => (b.crashed ? b.crashTime : 0)),
+    );
+    if (crashAge > 0) {
+      // Reconstruct from the recorded pre-crash pose, never from future bones.
+      // At most 61 small steps for the normal 2.5s recovery window, on seek only.
+      const end = this.replayClock.time,
+        start = Math.max(0, end - Math.min(crashAge + 0.1, 3));
+      this.replay.apply(start, this.bikes);
+      this.models.forEach((m, i) =>
+        m.animate(this.bikes[i], 1, this.bikes[i].brakeInput, 1),
+      );
+      for (let t = start; t < end;) {
+        const step = Math.min(0.05, end - t);
+        t += step;
+        this.replay.apply(t, this.bikes);
+        this.models.forEach((m, i) =>
+          m.animate(this.bikes[i], 1, this.bikes[i].brakeInput, step),
+        );
+      }
+    }
+    this.graphics.cameraHeadingReady = false;
   }
   changeBuild(key: keyof Build, value: any) {
     void this.audio.unlock().then(() => this.audio.cue("tool"));
@@ -396,6 +475,10 @@ class Game {
   }
   pause() {
     if (!this.running) return;
+    if (this.replaying) {
+      this.replayClock.paused = true;
+      return;
+    }
     this.audio.cue("pause");
     this.control = { ...NO_INPUT };
     this.running = false;
@@ -468,7 +551,11 @@ class Game {
         disposeGroup(this.environment);
       }
       this.track = new Track(TRACKS[this.trackIndex]);
-      this.environment = createTrackEnvironment(this.track);
+      this.routeEvents = new RouteEvents(
+        this.track,
+        this.save.routeEvents && this.mode !== "Time Trial",
+      );
+      this.environment = createTrackEnvironment(this.track, this.routeEvents);
       this.graphics.terrain = this.environment.userData.heightfield;
       this.environment.userData.setWet(this.save.wetRoad);
       this.graphics.scene.add(this.environment);
@@ -520,6 +607,9 @@ class Game {
             new RacerAI(bike, 0.88 - i * 0.024, 0.8 - i * 0.05, names[i]),
           );
       }
+      this.entries.forEach((entry, i) => {
+        if (i > 0) entry.style = this.ais[i - 1].personality;
+      });
       // Prime only the immediate spawn area, yielding between small batches.
       // The countdown continues filling the view; distant factories stay unrun.
       for (let frame = 0; frame < 8; frame++) {
@@ -532,6 +622,7 @@ class Game {
         this.bikes,
         this.environment!.userData.heightfield,
         this.environment!,
+        this.routeEvents,
       );
       for (const model of this.models)
         model.groundHeight = (x, z) =>
@@ -588,7 +679,7 @@ class Game {
     const entry = this.entries[index];
     entry.t = p.t;
     entry.tracker.lastT = p.t;
-    entry.tracker.validLap = false;
+    entry.tracker.invalidate("Recovery used");
     entry.tracker.completed = completed;
     // Resume at the first checkpoint after recovery; the invalid lap cannot count.
     entry.tracker.next = (Math.floor(p.t * 16) + 1) % 16;
@@ -620,6 +711,7 @@ class Game {
               this.bikes,
               progress[0],
               progress[i],
+              this.routeEvents,
             );
       b.step(
         dt,
@@ -628,6 +720,7 @@ class Game {
         this.track.info.width,
         i === 0 && this.save.manual,
       );
+      if (i > 0) this.entries[i].tactic = this.ais[i - 1].tactic;
       if (i === 0) this.control.shift = 0;
       if (
         (b.crashed && b.crashTime > 2.5) ||
@@ -638,6 +731,7 @@ class Game {
       }
     }
     this.collision.step(dt);
+    this.routeEvents.contact(this.bikes, this.time);
     for (let i = 0; i < this.bikes.length; i++) {
       const b = this.bikes[i],
         entry = this.entries[i],
@@ -646,15 +740,24 @@ class Game {
         this.collision.ground?.height(b.x, b.z) ?? this.track.groundAt(road);
       entry.t = road.t;
       const previousBest = entry.tracker.best,
-        completedLaps = entry.tracker.completed;
+        completedLaps = entry.tracker.completed,
+        rejectedLaps = entry.tracker.rejectedLaps;
       entry.tracker.update(
         road.t,
         road.distance,
         this.track.info.width,
         this.time,
       );
-      if (i === 0 && entry.tracker.completed > completedLaps)
+      if (i === 0 && entry.tracker.rejectedLaps > rejectedLaps) {
+        this.ui.toast(
+          `LAP REJECTED · ${entry.tracker.lastRejection}. New lap started.`,
+        );
+        this.replay.mark("Lap rejected", this.time);
+      }
+      if (i === 0 && entry.tracker.completed > completedLaps) {
         this.audio.cue("lap");
+        this.replay.mark(`Lap ${entry.tracker.completed}`, this.time);
+      }
       if (i === 0 && entry.tracker.best < previousBest) {
         const id = this.track.info.id;
         if (entry.tracker.best < (this.save.bests[id] ?? Infinity)) {
@@ -705,6 +808,8 @@ class Game {
       championship: this.championship,
       round: this.round,
       invalid: !Number.isFinite(this.entries[0].tracker.best),
+      personalBest: this.save.bests[this.track.info.id],
+      invalidReason: this.entries[0].tracker.invalidReason,
     };
     this.ui.render(
       "results",
@@ -717,7 +822,7 @@ class Game {
   updateWorldStream() {
     if (!this.environment?.visible || !this.bikes.length) return;
     const stream = this.environment.userData.stream as WorldStream | undefined,
-      b = this.bikes[0];
+      b = this.bikes[this.replaying ? this.replayFocus : 0];
     stream?.update(b.x, b.z, b.heading, b.speed, this.graphics.low, (o) =>
       this.graphics.applySceneQuality(o),
     );
@@ -731,32 +836,43 @@ class Game {
       const worldActive = !!this.environment?.visible;
       if (!this.running && this.ui.screen === "pause") this.input.sample(dt);
       if (this.running && this.replaying) {
-        this.replayTime += dt;
-        if (this.replayTime > this.replay.count / 20) {
-          this.replayTime = 0;
-          this.effects.clear();
-          this.models.forEach((m) => m.crashRig.reset());
-        }
-        this.replay.apply(this.replayTime, this.bikes);
+        const replayDt = this.replayClock.paused
+          ? 0
+          : dt * this.replayClock.rate;
+        this.replayClock.advance(dt, this.replay.endTime);
+        this.replay.apply(this.replayClock.time, this.bikes);
         this.models.forEach((m, i) => {
-          m.setFirstPerson(false);
-          m.animate(this.bikes[i], 1, 0, dt);
+          m.setFirstPerson(
+            this.replayCamera === "Rider" && i === this.replayFocus,
+          );
+          m.animate(this.bikes[i], 1, this.bikes[i].brakeInput, replayDt);
           m.updateInstruments(this.bikes[i], this.save.speedUnit);
         });
-        if (this.save.particles) {
-          const b = this.bikes[0],
+        if (this.save.particles && replayDt > 0) {
+          const b = this.bikes[this.replayFocus],
             road = this.track.nearest(b.x, b.z);
           for (const other of this.bikes)
             if (Math.hypot(other.x - b.x, other.z - b.z) < 65)
               this.effects.observe(other);
           this.effects.update(
-            dt,
+            replayDt,
             b,
             Math.abs(road.distance) > this.track.info.width / 2,
             this.save.wetRoad,
           );
         }
-        this.graphics.raceCamera(this.bikes[0], dt, true);
+        this.graphics.cameraMode = this.replayCamera === "Rider" ? 2 : 0;
+        this.graphics.raceCamera(
+          this.bikes[this.replayFocus],
+          dt,
+          this.replayCamera === "Orbit",
+        );
+        this.ui.replayHUD(
+          this.replayClock,
+          this.replay,
+          this.bikes[this.replayFocus],
+          this.save.speedUnit,
+        );
       } else if (this.running) {
         const pendingShift = this.control.shift;
         this.control = this.input.sample(dt);
@@ -803,6 +919,8 @@ class Game {
               manual: this.save.manual,
               speedUnit: this.save.speedUnit,
               mode: this.mode,
+              routeWarning: this.routeEvents.warning(e.t),
+              personalBest: this.save.bests[this.track.info.id],
             },
             this.control.brake > 0.05 ? 0 : this.control.throttle,
             this.control.brake,
@@ -827,23 +945,31 @@ class Game {
           dt,
         );
       }
+      const audioBike = this.bikes[this.replaying ? this.replayFocus : 0];
       this.audio.update(
-        this.bikes[0] || null,
-        this.control.brake > 0.05 ? 0 : this.control.throttle,
-        this.running,
+        audioBike || null,
+        this.replaying
+          ? (this.bikes[this.replayFocus]?.throttleInput ?? 0)
+          : this.control.brake > 0.05
+            ? 0
+            : this.control.throttle,
+        this.running && (!this.replaying || !this.replayClock.paused),
         {
-          offroad: this.bikes.length
-            ? Math.abs(
-                this.track.nearest(this.bikes[0].x, this.bikes[0].z).distance,
-              ) >
+          offroad: audioBike
+            ? Math.abs(this.track.nearest(audioBike.x, audioBike.z).distance) >
               this.track.info.width / 2
             : false,
           wet: this.save.wetRoad,
-          brake: this.control.brake,
+          brake: this.replaying
+            ? this.bikes[this.replayFocus].brakeInput
+            : this.control.brake,
           opponents: this.bikes,
         },
       );
       this.updateWorldStream();
+      this.environment?.userData.updateEvents?.(
+        this.replaying ? this.replayClock.time : this.time,
+      );
       this.graphics.draw(rawDt);
     } catch (error) {
       console.error("Frame failed", error);

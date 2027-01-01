@@ -62,6 +62,7 @@ export class Graphics {
   pixelRatio = 1;
   fps = 60;
   cameraMode = 0;
+  replayZoom = 1;
   garageYaw = -1.05;
   garagePitch = 0.14;
   garageZoom = 4.8;
@@ -419,9 +420,9 @@ export class Graphics {
     if (mode === 3) {
       const a = h + Math.sin(this.cinemaTime * 0.17) * 1.6 + 2.5;
       offset.set(
-        Math.sin(a) * 8,
-        2.4 + Math.sin(this.cinemaTime * 0.3),
-        Math.cos(a) * 8,
+        Math.sin(a) * 8 * this.replayZoom,
+        (2.4 + Math.sin(this.cinemaTime * 0.3)) * this.replayZoom,
+        Math.cos(a) * 8 * this.replayZoom,
       );
       target.addScaledVector(forward, 1.5);
     }

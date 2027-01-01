@@ -4,7 +4,7 @@ A playable single-player WebGL motorcycle racing game, built in the repository r
 
 **[Play RACE in your browser](https://esbenvale.github.io/Race/)** · Keyboard, gamepad, and landscape touch controls
 
-The package version is **1.4.1**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
+The package version is **1.5.0 — Roadcraft & Line Lab**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
 
 ## At a glance
 
@@ -20,14 +20,16 @@ The package version is **1.4.1**. The in-game badge also shows the build's Git r
 
 **Jump to:** [Latest model improvements](#latest-rider-and-motorcycle-improvements) · [Rendering](#rendering-and-speed-feedback) · [Run locally](#run) · [Controls and modes](#play) · [Garage](#garage-and-customization) · [Verification](#verification)
 
-## Suspension, crashes, particles and sound
+## Roadcraft, Line Lab, rigs and sound
 
 - **Articulated suspension:** chassis-fixed upper forks/bars, raked front sliders, a correctly placed rear swingarm pivot, and a rear shock whose endpoints, coil and piston follow travel. Axle springs retain compression velocity and respond to load transfer and small spatial surface inputs; this remains an approximate suspension model, not a calibrated tire/chassis solver.
 - **Crash rig:** a bounded 15-node world-space articulated rider releases from the bike, with gravity, distance/bracing constraints, terrain contact and ground friction. The chassis settles into a separate sliding pose. Rider view temporarily switches to chase for the crash and returns on recovery. This is a position-based crash rig, not a full Rapier ragdoll or per-limb collision with barriers/other riders.
 - **Impact particles:** edge-triggered sparks, dust and paint-colored chips still burst when a collision has stopped the motorcycle. Chips/sparks bounce against a local ground plane; sliding sparks, tire smoke, wheel spray and skid marks remain pooled. Nearby rival impacts share the same bounded pool. The existing Particles setting disables and clears the effects.
 - **Sound coverage:** engine ignition/idle/load/coasting, shifts/limiter, speed-dependent wind, road/off-road/water rolling, tire slip, brake squeal, suspension knocks, impacts/crash scraping, nearby rival engines, recovery, countdown/GO, laps/personal bests/results, camera/pause/resume, menus, garage tools and save confirmations. Sounds are synthesized locally, not real-engine recordings or a music soundtrack.
 - **Mute everything:** press **M**, use the sound button in menus/races/pause, or toggle **Mute all sounds** in Settings. Mute persists separately from master volume and covers continuous audio plus every event/menu cue. Pausing fades riding loops while UI cues remain available; hidden tabs silence the master. Audio unlocks on interaction and unavailable/denied audio never blocks a session. Transient voices are capped and disconnected after playback.
-- **Replay:** records fork/rear compression, crash state/time, RPM and gear alongside bike motion; the crash rig is reconstructed during playback rather than storing production motion capture.
+- **Line Lab replay:** pause/play, scrub, ±5 seconds, 0.25×/0.5×/1×/2×, select any rider, Orbit/Chase/Rider camera and adjustable orbit distance. Recorded throttle/brake, speed, RPM, gear, lean and slip help explain a run; lap/impact markers jump back before the event. Pose interpolation wraps heading correctly, and seeking does not change race clocks/results. Crash rigs are reconstructed from earlier recorded poses on seek, not stored motion capture.
+- **Roadcraft work zones:** optional, deterministic partial closures with original striped barriers and breakaway cones, 160/80 m approach signs and a HUD warning. Solid barriers use Rapier CCD; cone contact uses a swept test, tips the cone and applies modest drag once. A broad central corridor remains open, and AI plans for the closure. Always disabled in Time Trial. No surprise oil slicks, animals, copied commercial assets or stunt-jump physics.
+- **Rival racecraft:** Attacker, Opportunist and Patient personalities use different passing thresholds and decision intervals. Passing considers both adjacent corridors and nearby traffic, commits to a side, yields when blocked, and maintains longitudinal spacing while moving laterally. No extra grip, teleport passing or hidden power boost.
 
 ## Latest rider and motorcycle improvements
 
@@ -89,6 +91,7 @@ npm run test:graphics # Self-contained High/Low rendering browser checks
 npm run test:visuals  # Models, leather PBR, cockpit, mobile parity and wet SSR
 npm run test:rigs     # Articulated rigs, impact particles, actual audio and mute
 npm run test:audio    # Native offline spectra and browser audio/mix regressions
+npm run test:roadcraft # Work zones, upgrade clarity, replay UI and touch seeking
 ```
 
 `test:e2e` uses a Chromium binary distributed through npm, including its Linux runtime libraries. `CHROMIUM_PATH` overrides the browser, `GAME_URL` overrides the dev URL, and `SCREENSHOTS=1` captures screenshots under ignored `.artifacts/`. This suite uses a development-only telemetry hook; it is deliberately absent from production builds. Software WebGL in CI is substantially slower than native GPU rendering.
@@ -135,7 +138,7 @@ Settings also offer **km/h, mph, m/s or knots**, speed-sensation strength, motio
 - **Practice** — unlimited laps; end the session from Pause.
 - **Free Ride** — unlimited riding with clocks and competitive overlays hidden; end from Pause.
 
-All sessions support pause/restart, automatic crash recovery, results, and a cinematic telemetry replay. Sessions end when the player finishes; unfinished rivals are classified by progress and labeled ON TRACK rather than assigned invented finish times. Replays are session-local and bounded to twenty minutes. Championships are session-local, not resumable after closing the browser.
+All sessions support pause/restart, automatic crash recovery, results, and the interactive Line Lab replay. Sessions end when the player finishes; unfinished rivals are classified by progress and labeled ON TRACK rather than assigned invented finish times. Replays are session-local and bounded to twenty minutes. Championships are session-local, not resumable after closing the browser.
 
 ### Circuits
 
@@ -147,9 +150,11 @@ Eight original, closed, spline-based routes. The original five are: **Valle Velo
 | Red Mesa Run · Arizona                 | 7.6 km              | Sandstone outcrops, desert scrub, long straights            |
 | Fjordline Tourist · Vestland           | 8.9 km              | Highland elevation, pine forests, timber chalets and a lake |
 
+Each circuit now has three named sectors and an original signature landmark (aqueduct/gateway, observatory/watchtower, lighthouse/beacon or windmill), plus physical sector-name boards. Landmarks and work-zone models use the same near-player factories on PC/mobile.
+
 Lengths shown in the selector are measured from the actual closed 3D spline, not hand-entered labels. New roads preserve ~1.5 m sampling; their length is not an oversized visual backdrop. They work with every existing mode, checkpoints, AI, barriers, replay and per-track local bests.
 
-Sixteen sequential, forward-direction checkpoints validate a lap. Cutting across the terrain, missing a checkpoint, or recovering invalidates the current lap. A valid lap is required to finish a race. Best valid laps persist per circuit on this device.
+Sixteen sequential, forward-direction checkpoints validate a lap. Cutting across the terrain, missing a checkpoint, or recovering invalidates the current lap. A valid lap is required to finish a race. Best valid laps persist per circuit on this device. The HUD identifies the next gate and explains track-limit/recovery invalidation; crossing the finish with missed gates explicitly rejects that lap and starts fresh validation. These are local personal bests, not a standardized online leaderboard across different builds/settings.
 
 ## Garage and customization
 
@@ -185,7 +190,7 @@ src/
 - Combined longitudinal/lateral friction budget, lateral slip relaxation, asphalt/grass traction, load transfer, front/rear spring travel and damping, pitch, approximated axle unloading, engine torque curve, primary/final reduction, six-speed transmission, shift interruption, engine braking and aerodynamic drag.
 - Rapier dynamic chassis-to-chassis and chassis-to-guardrail contacts, friction, restitution and impact-triggered crashes. The dedicated ground/suspension model supplies vertical contact; this is **not** a general two-wheeled rigid-body solver.
 - Connected hip/spine/arm/leg/head `SkinnedMesh` / `Skeleton` hierarchy with model-space targets converted to parent-local bone transforms, dt-based pose blending, continuous two-bone-weighted garments with closed elbow/knee seams, neck counter-rotation, two-bone IK to actual rotating/suspending grips and pegs, knee-out posture and a blended toe-shift pose. Crashes release a world-space constrained articulated rig with terrain contact; recovery resets it and eases the motorcycle upright. This is not a full collision-aware Rapier ragdoll or motion capture.
-- Curvature-preview braking, pursuit navigation, bounded adaptive skill, throttle/brake traction budgeting, traffic offsets and collision avoidance. AI uses the same vehicle solver and colliders as the player. There is no AI teleporting or privileged grip.
+- Curvature-preview braking, pursuit navigation, bounded adaptive skill, throttle/brake traction budgeting, committed corridor-scored overtaking, traffic headway, rival personalities and closure avoidance. AI uses the same vehicle solver and colliders as the player. There is no AI teleporting or privileged grip.
 - Class-specific bodywork combines smooth capped cubic-section tanks/tails/nose cowls with beveled side panels and open cooling ducts. `BikeGeometry.ts`, `MechanicalDetails.ts` and `RiderGeometry.ts` separate tire/rotor/fairing, hardware and garment/helmet construction. This is model generation, **not an in-game sculpting editor**.
 - PBR / physical paint, PMREM image-based lighting, ACES display transform, HDR sky with a fog-blended horizon, photographic asphalt normal/roughness detail, 1024/2048 dynamic shadow maps with correctly updated projection, optional SSAO, bloom, FXAA and replay depth of field.
 - **Volumetric single-scattering approximation on Auto/High when not in Low fallback:** sixteen world-space ray samples, preserved scene depth, height-varying density, a sun phase function and directional shadow-map visibility. This is not just a translucent light cone or a bloom effect.
@@ -202,11 +207,13 @@ src/
 
 ### Scope and fidelity
 
+The intended differentiator is **readable motorcycle roadcraft plus a useful review loop**: build a bike, read named sectors and marked closures, race rivals with different passing patience, then inspect inputs in Line Lab. This is a product direction, not a claim of parity with a commercial AAA racing game.
+
 This is a complete local race loop and garage, but **not a photorealistic commercial racing simulator**. Geometry is original procedural art. Motorcycle dynamics are deliberately tractable approximations, not an experimentally calibrated tire/chassis model. Rider animation is procedural rather than a production character pipeline. There is no multiplayer, damage deformation, full ragdoll, physically calibrated wet-weather simulation, multiple-scattering volumetric light transport, per-object velocity-buffer motion blur, compressed KTX asset pipeline, sampled audio library, or persistent ghost racing. Local attributed photographic PBR textures and a 1K HDR are included; number/label/contact and micro-surface textures are generated at runtime. Environmental sound is represented by synthesized wind; there is no geographically recorded ambience. No online service or separate project is referenced or modified.
 
 ## Verification
 
-**148 automated tests across 15 test files** cover:
+**176 automated tests across 16 test files** cover:
 
 - Engine/gear behavior, deterministic stepping, countersteering, force-driven cornering.
 - Screen-space left/right travel for keyboard, touch and gamepad at three headings, including the original reversed-steering regression.
@@ -223,7 +230,8 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 - Articulated suspension anchors/travel, spring settling/load response, crash transitions and retained impact speed, constrained crash limbs/terrain contact at 30/60/120 Hz, stopped-impact particle bursts, replayed rig state, old-save mute migration and safe no-audio startup.
 - Engine-profile separation, bounded uneven limiter timing, monotonic slip ducking/low-speed suppression, surface spectra, and suspension intensity/rearm/axle merging/cooldown/top-out behavior.
 - High-speed Rapier guardrail impact containment.
-- A five-bike Rapier AI grid completing a valid race (all five finished without crashes in the deterministic test).
+- Five-bike Rapier AI grids with work zones off/on completing a valid race (all five finished without crashes in both deterministic tests).
+- Stable passing commitments, blocked-lane following, personality thresholds, reproducible/open work zones on all eight circuits, swept cone hits, solid barrier collisions, ordinary-solver clearance of all closures, bounded replay transport/highlights, interpolation/angle wrapping/input restoration and explicit missed-gate rejection.
 
 The Chromium browser suite checks WebGL startup, High rendering, real customization, performance tuning, saved builds, race movement/opponents, pause/settings, results/replays, persistence after reload, landscape touch press/cancel/release and browser error capture. It is desktop/touch-emulated verification, not a replacement for physical Android device testing or human handling evaluation.
 
@@ -234,5 +242,7 @@ The Chromium browser suite checks WebGL startup, High rendering, real customizat
 `npm run test:rigs` tests actual Web Audio signal energy for menu and riding sounds, master silence while muted/hidden, M/button/checkbox persistence, transient voice cleanup, slider/bar/hand alignment, a separated crash rider with ground contact, crash camera/recovery, pooled sparks/debris after a stopped impact, and touch-emulated startup with Web Audio disabled. `SCREENSHOTS=1` adds `.artifacts/rigs-crash.png`. It runs before Pages deployment as well.
 
 `npm run test:audio` uses native `OfflineAudioContext` waveforms to compare class spectra at matched firing pitch, then real browser audio to check ambient-only slip ducking, engine-cut limiter/release (including shifts/pause), suspension one-shot integration, surface transitions, subdued UI/save levels, both output-channel sampled peaks with the player/two close rivals/road/brakes/slip and overlapping events at full volume, voice bounds and mute/hidden/zero-volume silence. It stresses loaded, limiter and crash states for every class and writes measurements to ignored `.artifacts/audio-design.json`. The Pages workflow runs it before deployment. These are automated signal checks, not a true-peak guarantee for every possible mix, a human listening assessment, or physical Android speaker/headphone verification.
+
+`npm run test:roadcraft` checks same-class stock upgrade deltas, Time Trial work-zone exclusion, actual streamed obstacle geometry, reversible cone states, visible rival personalities, replay seeking/rates/pause/camera/rider/zoom controls, repeated crash-seek reconstruction, telemetry and unchanged race clocks/results. It also checks landscape panel bounds/44px controls and actual emulated touch seeking. To avoid software-GPU saturation, it exercises the real frame/model/UI loop but renders selected captures rather than every frame; the other rendering suites still test continuous rendering. `SCREENSHOTS=1` saves work-zone and desktop/landscape Line Lab captures in `.artifacts/`. The Pages workflow runs it before deployment. Physical Android and competitive racecraft/comfort remain human playtest work.
 
 GitHub Actions runs type checking, production compilation, simulation tests and dependency audit. The Pages workflow additionally tests the exact built files on a strict static server under `/Race/`, checks for missing JS/CSS, starts a race, pauses it, and exercises missing-module and startup-timeout error paths before deploying. The in-game Rider’s Guide includes the controls and basic cornering advice.

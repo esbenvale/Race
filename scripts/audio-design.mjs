@@ -133,15 +133,17 @@ try {
     b.speed = 60;
     b.rpm = 6500;
     b.slip = 0;
-    await nap(650);
+    // Settle the 300–350ms wind/filter ramps before comparing ducked energy.
+    // Otherwise rising wind biases the short, noise-based before/after probe.
+    await nap(2100);
     const before = {
-      bed: await read(160, meters.bed),
+      bed: await read(500, meters.bed),
       engine: await read(100, meters.engine),
     };
     b.slip = 1;
-    await nap(350);
+    await nap(500);
     const during = {
-      bed: await read(160, meters.bed),
+      bed: await read(500, meters.bed),
       engine: await read(100, meters.engine),
       tire: await read(100, meters.tire),
       gain: a.beds.gain.value,

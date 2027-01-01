@@ -1,3 +1,5 @@
+import type { Replay, ReplayClock } from "../systems/Replay";
+import { sectorName } from "../world/RouteIdentity";
 import { SPEED_UNITS, speedText, type SpeedUnit } from "../core/units";
 import {
   type Build,
@@ -14,6 +16,7 @@ export type Screen =
   | "home"
   | "select"
   | "garage"
+  | "replay"
   | "racing"
   | "pause"
   | "results"
@@ -80,6 +83,8 @@ interface HUDData {
   manual: boolean;
   speedUnit?: SpeedUnit;
   mode: Mode;
+  routeWarning?: string;
+  personalBest?: number;
 }
 export class UI {
   root = document.querySelector<HTMLDivElement>("#ui")!;
@@ -90,7 +95,18 @@ export class UI {
   cachedHUD: Record<string, string> = {};
   mapCtx: CanvasRenderingContext2D | null = null;
   toastTimer = 0;
+  private replayScrubbing = false;
   constructor() {
+    this.root.addEventListener("pointerdown", (e) => {
+      if ((e.target as HTMLElement).dataset.replay === "time")
+        this.replayScrubbing = true;
+    });
+    window.addEventListener("pointerup", () => (this.replayScrubbing = false));
+    window.addEventListener(
+      "pointercancel",
+      () => (this.replayScrubbing = false),
+    );
+    window.addEventListener("blur", () => (this.replayScrubbing = false));
     this.root.addEventListener("click", (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>(
         "[data-action]",
@@ -101,6 +117,11 @@ export class UI {
     });
     this.root.addEventListener("change", (e) => {
       const el = e.target as HTMLInputElement;
+      if (el.dataset.replay && el.type !== "range")
+        this.onAction("replay-param", {
+          key: el.dataset.replay,
+          value: el.value,
+        });
       if (el.dataset.build) {
         this.onBuild(
           el.dataset.build as keyof Build,
@@ -124,6 +145,11 @@ export class UI {
     });
     this.root.addEventListener("input", (e) => {
       const el = e.target as HTMLInputElement;
+      if (el.dataset.replay && el.type === "range")
+        this.onAction("replay-param", {
+          key: el.dataset.replay,
+          value: el.value,
+        });
       if (el.type === "color" && el.dataset.build)
         this.onBuild(el.dataset.build as keyof Build, el.value);
       if (el.type === "range") {
@@ -173,18 +199,19 @@ export class UI {
       b = save.current,
       s = getSpec(b);
     if (screen === "home")
-      this.root.innerHTML = `${this.header()}<main class="hero"><div class="eyebrow"><span class="tiny-line"></span> TWO WHEELS. NO LIMITS.</div><h1>OWN THE<br><em>APEX.</em><span class="title-mark">↗</span></h1><p class="hero-copy">The road doesn’t give you a racing line.<br>You have to find it.</p><div class="hero-actions"><button class="primary" data-action="select">LET’S RIDE ${icon("up")}</button><button class="text-button" data-action="garage">Explore garage ${icon("arrow", 17)}</button></div><div class="featured-track"><div class="featured-map">${trackSVG(trackIndex, "small")}</div><div><span class="eyebrow">YOUR NEXT CHALLENGE</span><h3>${track.name}</h3><p>${track.location} <span>•</span> ${track.type}</p></div><button class="icon-button" data-action="select" aria-label="Choose circuit">${icon("chevron")}</button></div></main><div class="hero-machine"><div class="machine-index">01 <span>/ 03</span></div><span class="eyebrow">READY TO RIDE</span><h2>${b.bike === "Superbike" ? "VX–1000 R" : b.bike === "Supersport" ? "VX–600 RS" : "VX–900 N"}</h2><p>${b.bike.toUpperCase()} <span> / </span> FACTORY SPEC</p><span class="paint-dot" style="background:${b.paint}"></span><span class="machine-tag">${b.finish.toUpperCase()} ${b.livery.toUpperCase()}</span></div><div class="drag-hint">${icon("reset", 14)} DRAG TO EXPLORE <span>•</span> SCROLL TO ZOOM</div><footer class="home-bottom"><div class="bottom-statement"><span class="micro">BUILT FOR THE FEELING.</span><span>A pure motorcycle experience.</span></div><div class="stat"><strong>${Math.round(s.power / 0.7457)}<small> HP</small></strong><span>MAX. POWER</span></div><div class="stat"><strong>${Math.round(s.torque)}<small> NM</small></strong><span>PEAK TORQUE</span></div><div class="stat"><strong>${s.mass - 76}<small> KG</small></strong><span>WET WEIGHT</span></div><div class="bottom-note"><i></i> ${TRACKS.length} CIRCUITS.<br>ENDLESS POSSIBILITIES.</div></footer>`;
+      this.root.innerHTML = `${this.header()}<main class="hero"><div class="eyebrow"><span class="tiny-line"></span> TWO WHEELS. NO LIMITS.</div><h1>OWN THE<br><em>APEX.</em><span class="title-mark">↗</span></h1><p class="hero-copy">Read the road. Choose your gap. Own the replay.<br>Eight road circuits. Your machine. No paywalls.</p><div class="hero-actions"><button class="primary" data-action="select">LET’S RIDE ${icon("up")}</button><button class="text-button" data-action="garage">Explore garage ${icon("arrow", 17)}</button></div><div class="featured-track"><div class="featured-map">${trackSVG(trackIndex, "small")}</div><div><span class="eyebrow">YOUR NEXT CHALLENGE</span><h3>${track.name}</h3><p>${track.location} <span>•</span> ${track.type}</p></div><button class="icon-button" data-action="select" aria-label="Choose circuit">${icon("chevron")}</button></div></main><div class="hero-machine"><div class="machine-index">01 <span>/ 03</span></div><span class="eyebrow">READY TO RIDE</span><h2>${b.bike === "Superbike" ? "VX–1000 R" : b.bike === "Supersport" ? "VX–600 RS" : "VX–900 N"}</h2><p>${b.bike.toUpperCase()} <span> / </span> FACTORY SPEC</p><span class="paint-dot" style="background:${b.paint}"></span><span class="machine-tag">${b.finish.toUpperCase()} ${b.livery.toUpperCase()}</span></div><div class="drag-hint">${icon("reset", 14)} DRAG TO EXPLORE <span>•</span> SCROLL TO ZOOM</div><footer class="home-bottom"><div class="bottom-statement"><span class="micro">BUILT FOR THE FEELING.</span><span>A pure motorcycle experience.</span></div><div class="stat"><strong>${Math.round(s.power / 0.7457)}<small> HP</small></strong><span>MAX. POWER</span></div><div class="stat"><strong>${Math.round(s.torque)}<small> NM</small></strong><span>PEAK TORQUE</span></div><div class="stat"><strong>${s.mass - 76}<small> KG</small></strong><span>WET WEIGHT</span></div><div class="bottom-note"><i></i> ${TRACKS.length} CIRCUITS.<br>ENDLESS POSSIBILITIES.</div></footer>`;
     if (screen === "select")
-      this.root.innerHTML = `${this.header()}<main class="selection page"><div class="page-title"><div><span class="eyebrow">THE WORLD IS YOUR GRID</span><h1>Find your line<span>.</span></h1></div><button class="text-button" data-action="home">${icon("back", 18)} Back</button></div><div class="mode-tabs" role="tablist">${(["Quick Race", "Championship", "Time Trial", "Practice", "Free Ride"] as Mode[]).map((m) => `<button role="tab" aria-selected="${mode === m}" class="${mode === m ? "selected" : ""}" data-action="mode" data-value="${m}">${m}</button>`).join("")}</div><div class="track-grid">${TRACKS.map((t, i) => `<button class="track-card ${trackIndex === i ? "selected" : ""}" data-action="track" data-value="${i}"><div class="track-card-top"><span>0${i + 1}</span><span>${trackIndex === i ? icon("check", 16) : icon("up", 16)}</span></div>${trackSVG(i, "cardmap")}<span class="micro">${t.location}</span><h3>${t.name}</h3><p>${t.type}</p><div class="track-card-bottom"><span>${t.lengthLabel} KM · ${t.turns} TURNS</span><span>${t.difficulty}</span></div></button>`).join("")}</div><div class="race-brief"><div><span class="eyebrow">${mode.toUpperCase()}</span><h3>${track.description}</h3><p>${MODE_DESCRIPTIONS[mode]} <span class="best-label">PERSONAL BEST <b>${formatTime(save.bests[track.id] ?? Infinity)}</b></span></p></div><button class="primary" data-action="start">${mode === "Championship" ? "START CHAMPIONSHIP" : "TO THE GRID"} ${icon("arrow")}</button></div></main><div class="page-footer"><span>${icon("helmet", 15)} YOUR MACHINE <b>${b.bike.toUpperCase()} / #${b.number}</b></span><button data-action="garage">TUNE IN GARAGE ${icon("up", 14)}</button></div>`;
+      this.root.innerHTML = `${this.header()}<main class="selection page"><div class="page-title"><div><span class="eyebrow">THE WORLD IS YOUR GRID</span><h1>Find your line<span>.</span></h1></div><button class="text-button" data-action="home">${icon("back", 18)} Back</button></div><div class="mode-tabs" role="tablist">${(["Quick Race", "Championship", "Time Trial", "Practice", "Free Ride"] as Mode[]).map((m) => `<button role="tab" aria-selected="${mode === m}" class="${mode === m ? "selected" : ""}" data-action="mode" data-value="${m}">${m}</button>`).join("")}</div><div class="track-grid">${TRACKS.map((t, i) => `<button class="track-card ${trackIndex === i ? "selected" : ""}" data-action="track" data-value="${i}"><div class="track-card-top"><span>0${i + 1}</span><span>${trackIndex === i ? icon("check", 16) : icon("up", 16)}</span></div>${trackSVG(i, "cardmap")}<span class="micro">${t.location}</span><h3>${t.name}</h3><p>${t.type}</p><div class="track-card-bottom"><span>${t.lengthLabel} KM · ${t.turns} TURNS</span><span>${t.difficulty}</span></div></button>`).join("")}</div><div class="race-brief"><div><span class="eyebrow">${mode.toUpperCase()}</span><h3>${track.description}</h3><p>${MODE_DESCRIPTIONS[mode]} <span class="best-label">PERSONAL BEST <b>${formatTime(save.bests[track.id] ?? Infinity)}</b></span></p><p class="session-rules">16 ordered checkpoints · stay inside track limits · recovery invalidates the lap.</p><label class="event-option"><input type="checkbox" data-setting="routeEvents" aria-label="Roadcraft work zones" ${save.routeEvents && mode !== "Time Trial" ? "checked" : ""} ${mode === "Time Trial" ? "disabled" : ""}> ROADCRAFT WORK ZONES <small>${mode === "Time Trial" ? "Always off in Time Trial" : "Signposted closures & breakaway cones · applies next session"}</small></label></div><button class="primary" data-action="start">${mode === "Championship" ? "START CHAMPIONSHIP" : "TO THE GRID"} ${icon("arrow")}</button></div></main><div class="page-footer"><span>${icon("helmet", 15)} YOUR MACHINE <b>${b.bike.toUpperCase()} / #${b.number}</b></span><button data-action="garage">TUNE IN GARAGE ${icon("up", 14)}</button></div>`;
     if (screen === "garage") {
       this.root.innerHTML = `${this.header("Garage")}<div class="garage-title"><span class="eyebrow">MAKE IT YOURS</span><h1>The workshop<span>.</span></h1></div><aside class="garage-panel"><div class="garage-tabs">${["Machine", "Performance", "Rider", "Builds"].map((c) => `<button class="${this.category === c ? "selected" : ""}" data-action="category" data-value="${c}">${c}</button>`).join("")}</div><div class="garage-controls">${this.garageControls(b, save)}</div><div class="garage-save"><button class="secondary" data-action="compare">${icon("reset", 15)} COMPARE STOCK</button><button class="primary compact" data-action="save-build">SAVE BUILD ${icon("check", 16)}</button></div></aside><div class="garage-preview-label"><span class="eyebrow">LIVE 3D CONFIGURATOR</span><h2 id="preview-name">${esc(b.name)} <span>/ #${b.number}</span></h2><p>Drag to rotate · Scroll / pinch to zoom</p></div><div class="garage-specs"><div><span>POWER</span><strong id="spec-power">${Math.round(s.power / 0.7457)} <small>HP</small></strong></div><div><span>TORQUE</span><strong id="spec-torque">${Math.round(s.torque)} <small>NM</small></strong></div><div><span>GRIP</span><strong id="spec-grip">${s.grip.toFixed(2)} <small>G</small></strong></div><div><span>STOPPING</span><strong id="spec-brake">${((100 / 3.6) ** 2 / (2 * s.brake)).toFixed(1)} <small>M</small></strong></div><button class="primary compact" data-action="select">TEST YOUR BUILD ${icon("arrow", 16)}</button></div>`;
+      this.updateSpecs(b);
     }
     if (screen === "settings")
       this.root.innerHTML = `${this.header()}<div class="modal-shade"><section class="modal"><span class="eyebrow">YOUR EXPERIENCE</span><h2>Ride your way<span>.</span></h2><p>Settings are saved on this device.</p><h3 class="control-section">HANDLING</h3><label class="control-row"><span>Riding assists</span><select data-setting="handling">${["Assisted", "Simulation"].map((h) => `<option ${save.handling === h ? "selected" : ""}>${h}</option>`).join("")}</select></label><p class="field-note">Assisted adds traction control and ABS while cornering. Simulation leaves the full friction budget to you. Neither mode steers for you.</p><label class="control-row"><span>Steering sensitivity</span><input data-setting="sensitivity" aria-label="Steering sensitivity" type="range" min="0.5" max="1.5" step="0.05" value="${save.sensitivity}"></label><h3 class="control-section">RENDERING</h3><label class="control-row"><span>Graphics quality</span><select data-setting="quality">${["Auto", "High", "Low"].map((q) => `<option ${save.quality === q ? "selected" : ""}>${q}</option>`).join("")}</select></label><p class="field-note">Auto adapts resolution and shadows to your device.</p><label class="control-row"><span>Dynamic shadows</span><input data-setting="shadows" type="checkbox" ${save.shadows ? "checked" : ""}></label><label class="control-row"><span>Volumetric fog &amp; light</span><input data-setting="volumetrics" type="checkbox" ${save.volumetrics ? "checked" : ""}></label><label class="control-row"><span>Motion blur</span><input data-setting="motionBlur" aria-label="Motion blur amount" type="range" min="0" max="1" step="0.05" value="${save.motionBlur}"></label><label class="control-row"><span>Particles &amp; skid marks</span><input data-setting="particles" type="checkbox" ${save.particles ? "checked" : ""}></label><p class="field-note">Low bypasses postprocessing and dynamic shadows. Terrain detail adapts to viewing distance. All accessibility and handling settings persist on this device.</p><h3 class="control-section">RIDER VIEW &amp; SURFACES</h3><label class="control-row"><span>Speed units</span><select data-setting="speedUnit" aria-label="Speed units">${SPEED_UNITS.map((u) => `<option ${save.speedUnit === u ? "selected" : ""}>${u}</option>`).join("")}</select></label><label class="control-row"><span>Speed sensation</span><input data-setting="speedSense" aria-label="Speed sensation" type="range" min="0" max="1" step=".05" value="${save.speedSense}"></label><label class="control-row"><span>Wet road surface</span><input data-setting="wetRoad" aria-label="Wet road surface" type="checkbox" ${save.wetRoad ? "checked" : ""}></label><label class="control-row"><span>Wet reflections (SSR)</span><input data-setting="reflections" aria-label="Wet reflections" type="checkbox" ${save.reflections ? "checked" : ""}></label><label class="control-row"><span>Color grading</span><select data-setting="colorGrade" aria-label="Color grading">${["Natural", "Cinema", "Neutral"].map((g) => `<option ${save.colorGrade === g ? "selected" : ""}>${g}</option>`).join("")}</select></label><p class="field-note">Rider-eye view keeps hands, tank and live instruments visible. Speed sensation adds progressive field of view and gentle load movement; set to zero for a stable view. Wet surface and spray are visual effects, not a wet-tire simulation. SSR reflects visible objects only; off-screen objects use sky lighting. <a href="${import.meta.env.BASE_URL}assets/CREDITS.md" target="_blank" rel="noopener">Visual asset credits</a>.</p><h3 class="control-section">AUDIO &amp; TRANSMISSION</h3><label class="control-row"><span>Mute all sounds</span><input aria-label="Mute all sounds" data-setting="muted" type="checkbox" ${save.muted ? "checked" : ""}></label><p class="field-note">M toggles every sound, including menus. Volume is preserved when muted. Engines, road/water, tires, suspension, impacts, rivals, race events and menu/workshop cues are synthesized locally.</p><label class="control-row"><span>Master volume</span><input aria-label="Master volume" data-setting="volume" type="range" min="0" max="1" step=".05" value="${save.volume}"></label><label class="control-row"><span>Manual transmission</span><input data-setting="manual" type="checkbox" ${save.manual ? "checked" : ""}></label><button class="secondary wide" data-action="fullscreen">${icon("fullscreen", 17)} ENTER FULLSCREEN</button><button class="primary wide" data-action="close-overlay">ALL SET ${icon("check", 18)}</button></section></div>`;
     if (screen === "help")
       this.root.innerHTML = `${this.header()}<div class="modal-shade"><section class="modal guide"><span class="eyebrow">RIDER’S GUIDE</span><h2>Feel the machine<span>.</span></h2><p>Tap to make small corrections; hold to lean deeper. Release to straighten up. Brake before the corner, then roll on the throttle. Adjust steering sensitivity and riding assists in Settings.</p><div class="key-grid"><span><kbd>W</kbd> <kbd>↑</kbd></span><b>Throttle</b><span><kbd>S</kbd> <kbd>↓</kbd> <kbd>SPACE</kbd></span><b>Brake</b><span><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></span><b>Steer / lean</b><span><kbd>Q</kbd> <kbd>E</kbd></span><b>Shift down / up (manual)</b><span><kbd>C</kbd> <kbd>R</kbd></span><b>Camera / recover to track</b><span><kbd>SHIFT</kbd></span><b>Aerodynamic tuck</b><span><kbd>ESC</kbd> <kbd>P</kbd></span><b>Pause</b><span><kbd>M</kbd></span><b>Mute / unmute all sounds</b></div><div class="guide-tip"><b>TOUCH & GAMEPAD READY</b><p>On mobile, hold the large steering and pedal buttons. Use landscape for the best view. Gamepad: left stick, triggers for throttle/brake, Y for camera, Start to pause, bumpers to shift.</p></div><p class="field-note">Grass has less grip. Excessive lean or hard braking in a corner can cause a crash. Pass all 16 checkpoints in order, inside track limits, to complete a valid lap. R resets your current lap.</p><button class="primary wide" data-action="close-overlay">GOT IT ${icon("arrow", 18)}</button></section></div>`;
     if (screen === "racing") {
-      this.root.innerHTML = `<div class="race-top"><div class="race-brand">RACE<span>®</span></div><div class="race-meta"><span class="micro">${track.name.toUpperCase()}</span><span>${mode.toUpperCase()}</span></div><div class="hud-top-item"><span>LAP</span><strong><b id="hud-lap">1</b><small> / <span id="hud-laps">3</span></small></strong></div><div class="hud-top-item"><span>POSITION</span><strong id="hud-position">1<small> / 5</small></strong></div><button class="icon-button" data-action="pause" aria-label="Pause race">${icon("pause")}</button></div><div class="leaderboard" id="leaderboard"></div><div class="timing"><div><span>RACE TIME</span><strong id="hud-time">0:00.000</strong></div><div><span>CURRENT LAP</span><strong id="hud-current">0:00.000</strong></div><div><span>BEST LAP</span><strong id="hud-best">—:——.———</strong></div></div><div class="countdown" id="countdown"></div><div class="racing-notice" id="race-notice"></div><div class="minimap-box"><canvas id="minimap" width="240" height="220" aria-label="Circuit mini map"></canvas><span><i class="player-dot"></i> YOU <i class="rival-dot"></i> RIVALS</span></div><div class="tach"><div class="rpm-label"><span id="hud-rpm">1,500</span> RPM <b id="hud-transmission">AUTO</b></div><div class="rpm-track"><div id="rpm-fill"></div>${Array.from({ length: 12 }, () => "<i></i>").join("")}</div><div class="speed-row"><div class="gear"><span>GEAR</span><strong id="hud-gear">1</strong></div><strong class="speed" id="hud-speed">000</strong><span class="speed-unit" id="hud-speed-unit">${save.speedUnit.toUpperCase()}</span></div><div class="pedal-bars"><span>THR <i><b id="throttle-bar"></b></i></span><span>BRK <i><b id="brake-bar"></b></i></span></div></div><div class="race-utilities">${this.muteButton(save.muted)}<button class="icon-button" data-action="camera" aria-label="Change camera">${icon("camera")}</button><button class="icon-button" data-action="reset" aria-label="Recover motorcycle">${icon("reset")}</button><span id="hud-fps"></span></div><div class="desktop-hints"><span><kbd>W A S D</kbd> RIDE</span><span><kbd>C</kbd> CAMERA</span><span><kbd>R</kbd> RECOVER</span><span><kbd>ESC</kbd> PAUSE</span></div><div class="touch-controls"><div class="steering-buttons"><button data-control="left" aria-label="Steer left">‹</button><button data-control="right" aria-label="Steer right">›</button></div><div class="shift-buttons"><button data-action="shift-down" aria-label="Shift down">−</button><button data-action="shift-up" aria-label="Shift up">+</button></div><div class="pedals"><button class="brake-pedal" data-control="brake">BRAKE</button><button class="throttle-pedal" data-control="throttle">THROTTLE<span>↑</span></button></div></div>`;
+      this.root.innerHTML = `<div class="race-top"><div class="race-brand">RACE<span>®</span></div><div class="race-meta"><span class="micro">${track.name.toUpperCase()}</span><span>${mode.toUpperCase()}</span></div><div class="hud-top-item"><span>LAP</span><strong><b id="hud-lap">1</b><small> / <span id="hud-laps">3</span></small></strong></div><div class="hud-top-item"><span>POSITION</span><strong id="hud-position">1<small> / 5</small></strong></div><button class="icon-button" data-action="pause" aria-label="Pause race">${icon("pause")}</button></div><div class="leaderboard" id="leaderboard"></div><div class="timing"><div><span>RACE TIME</span><strong id="hud-time">0:00.000</strong></div><div><span>CURRENT LAP</span><strong id="hud-current">0:00.000</strong></div><div><span>BEST LAP</span><strong id="hud-best">—:——.———</strong></div></div><div class="countdown" id="countdown"></div><div class="racing-notice" id="race-notice"></div><div class="roadcraft-hud"><span id="route-sector"></span><b id="route-warning" role="status"></b><small id="checkpoint-status"></small></div><div class="minimap-box"><canvas id="minimap" width="240" height="220" aria-label="Circuit mini map"></canvas><span><i class="player-dot"></i> YOU <i class="rival-dot"></i> RIVALS</span></div><div class="tach"><div class="rpm-label"><span id="hud-rpm">1,500</span> RPM <b id="hud-transmission">AUTO</b></div><div class="rpm-track"><div id="rpm-fill"></div>${Array.from({ length: 12 }, () => "<i></i>").join("")}</div><div class="speed-row"><div class="gear"><span>GEAR</span><strong id="hud-gear">1</strong></div><strong class="speed" id="hud-speed">000</strong><span class="speed-unit" id="hud-speed-unit">${save.speedUnit.toUpperCase()}</span></div><div class="pedal-bars"><span>THR <i><b id="throttle-bar"></b></i></span><span>BRK <i><b id="brake-bar"></b></i></span></div></div><div class="race-utilities">${this.muteButton(save.muted)}<button class="icon-button" data-action="camera" aria-label="Change camera">${icon("camera")}</button><button class="icon-button" data-action="reset" aria-label="Recover motorcycle">${icon("reset")}</button><span id="hud-fps"></span></div><div class="desktop-hints"><span><kbd>W A S D</kbd> RIDE</span><span><kbd>C</kbd> CAMERA</span><span><kbd>R</kbd> RECOVER</span><span><kbd>ESC</kbd> PAUSE</span></div><div class="touch-controls"><div class="steering-buttons"><button data-control="left" aria-label="Steer left">‹</button><button data-control="right" aria-label="Steer right">›</button></div><div class="shift-buttons"><button data-action="shift-down" aria-label="Shift down">−</button><button data-action="shift-up" aria-label="Shift up">+</button></div><div class="pedals"><button class="brake-pedal" data-control="brake">BRAKE</button><button class="throttle-pedal" data-control="throttle">THROTTLE<span>↑</span></button></div></div>`;
       if (mode === "Free Ride") {
         this.root.querySelector(".timing")?.remove();
         this.root.querySelector(".leaderboard")?.remove();
@@ -199,7 +226,67 @@ export class UI {
     if (screen === "pause")
       this.root.innerHTML = `<div class="modal-shade pause-shade"><section class="modal pause-modal"><span class="eyebrow">TAKE A BREATH</span><h2>In the pits<span>.</span></h2><p>${track.name} <span> / </span> ${mode}</p>${this.muteButton(save.muted)}<button class="primary wide" data-action="resume">BACK ON TRACK ${icon("arrow")}</button><button class="secondary wide" data-action="restart">${icon("reset", 17)} RESTART SESSION</button><button class="secondary wide" data-action="settings">${icon("gear", 17)} SETTINGS</button><button class="text-button wide" data-action="quit">RETURN TO GARAGE ${icon("up", 17)}</button></section></div>`;
     if (screen === "results")
-      this.root.innerHTML = `<div class="modal-shade"><section class="modal results"><span class="eyebrow">${extra?.championship ? "CHAMPIONSHIP · ROUND " + extra.round + " / 5" : "SESSION COMPLETE"}</span>${this.muteButton(save.muted)}<h2>${extra?.position === 1 ? "Own the podium." : "That’s a wrap."}<span> ↗</span></h2><p>${track.name} / ${mode}</p><div class="result-stats"><div><span>POSITION</span><strong>P${extra?.position || 1}</strong></div><div><span>BEST LAP</span><strong>${formatTime(extra?.best ?? Infinity)}</strong></div><div><span>TOTAL TIME</span><strong>${formatTime(extra?.time || 0)}</strong></div></div><div class="result-table">${(extra?.rows || []).map((r: any, i: number) => `<div class="${r.player ? "is-player" : ""}"><span>${String(i + 1).padStart(2, "0")}</span><b>${esc(r.name)}</b><span>${r.points !== undefined ? r.points + " PTS" : r.status || formatTime(r.time)}</span></div>`).join("")}</div>${extra?.invalid ? '<p class="field-note">No valid lap recorded. Stay inside track limits and pass every checkpoint.</p>' : ""}<button class="primary wide" data-action="${extra?.championship && extra?.round < 5 ? "next-round" : "restart"}">${extra?.championship && extra?.round < 5 ? "NEXT ROUND" : "RACE AGAIN"} ${icon("arrow")}</button><button class="text-button wide" data-action="quit">BACK TO THE GARAGE ${icon("up", 17)}</button><button class="text-button wide" data-action="replay">${icon("camera", 17)} WATCH REPLAY</button></section></div>`;
+      this.root.innerHTML = `<div class="modal-shade"><section class="modal results"><span class="eyebrow">${extra?.championship ? "CHAMPIONSHIP · ROUND " + extra.round + " / 5" : "SESSION COMPLETE"}</span>${this.muteButton(save.muted)}<h2>${extra?.position === 1 ? "Own the podium." : "That’s a wrap."}<span> ↗</span></h2><p>${track.name} / ${mode}</p><div class="result-stats"><div><span>POSITION</span><strong>P${extra?.position || 1}</strong></div><div><span>BEST LAP</span><strong>${formatTime(extra?.best ?? Infinity)}</strong></div><div><span>TOTAL TIME</span><strong>${formatTime(extra?.time || 0)}</strong></div></div><div class="result-table">${(extra?.rows || []).map((r: any, i: number) => `<div class="${r.player ? "is-player" : ""}"><span>${String(i + 1).padStart(2, "0")}</span><b>${esc(r.name)}</b><span>${r.points !== undefined ? r.points + " PTS" : r.status || formatTime(r.time)}</span></div>`).join("")}</div>${extra?.invalid ? `<p class="field-note">No valid lap recorded. ${esc(extra?.invalidReason || "Pass every checkpoint in order inside track limits")}. Recovery invalidates a lap.</p>` : ""}<p class="field-note">DEVICE PERSONAL BEST: ${formatTime(extra?.personalBest ?? Infinity)}${extra?.championship ? " · 25 / 20 / 16 / 13 / 11 points per round · highest five-round total wins" : ""}</p><button class="primary wide" data-action="${extra?.championship && extra?.round < 5 ? "next-round" : "restart"}">${extra?.championship && extra?.round < 5 ? "NEXT ROUND" : "RACE AGAIN"} ${icon("arrow")}</button><button class="text-button wide" data-action="quit">BACK TO THE GARAGE ${icon("up", 17)}</button><button class="text-button wide" data-action="replay">${icon("camera", 17)} WATCH REPLAY</button></section></div>`;
+  }
+  replayControls(replay: Replay, entries: RaceEntry[], muted: boolean) {
+    this.screen = "replay";
+    this.root.className = "replay";
+    this.cachedHUD = {};
+    this.mapCtx = null;
+    this.root.innerHTML = `<div class="race-top"><div class="race-brand">RACE<span>®</span></div><div class="race-meta"><span class="micro">LINE LAB</span><span>REVIEW YOUR RIDE · INPUT TELEMETRY</span></div>${this.muteButton(muted)}<button class="secondary" data-action="end-replay">BACK TO RESULTS ${icon("close", 15)}</button></div>
+    <section class="replay-panel" aria-label="Replay controls"><div class="replay-telemetry"><strong id="replay-speed"></strong><span id="replay-rpm"></span><span id="replay-inputs"></span><span id="replay-condition"></span></div>
+    <label class="replay-timeline">SESSION <output id="replay-time"></output><input data-replay="time" type="range" aria-label="Replay timeline" min="0" max="${replay.endTime}" step=".01" value="0"></label>
+    <div class="replay-buttons"><button data-action="replay-skip" data-value="-5" aria-label="Rewind five seconds">−5s</button><button data-action="replay-toggle" id="replay-toggle" aria-label="Pause replay">PAUSE</button><button data-action="replay-skip" data-value="5" aria-label="Forward five seconds">+5s</button>
+    <label>Speed<select aria-label="Replay speed" data-replay="rate">${[0.25, 0.5, 1, 2].map((v) => `<option value="${v}" ${v === 1 ? "selected" : ""}>${v}×</option>`).join("")}</select></label>
+    <label>Rider<select aria-label="Replay rider" data-replay="focus">${entries.map((e, i) => `<option value="${i}">${esc(e.name)}</option>`).join("")}</select></label>
+    <label>Camera<select aria-label="Replay camera" data-replay="camera">${["Orbit", "Chase", "Rider"].map((v) => `<option>${v}</option>`).join("")}</select></label>
+    <label>Orbit distance<input aria-label="Replay orbit distance" type="range" data-replay="zoom" min=".65" max="1.7" step=".05" value="1"></label></div>
+    <div class="replay-markers" aria-label="Replay highlights">${
+      replay.markers
+        .slice(-12)
+        .map(
+          (m) =>
+            `<button data-action="replay-seek" data-value="${Math.max(0, m.time - 2)}">${esc(m.label)} · ${formatTime(m.time)}</button>`,
+        )
+        .join("") || "Finish a lap or make contact to mark a highlight."
+    }</div></section>`;
+  }
+  replayHUD(
+    clock: ReplayClock,
+    replay: Replay,
+    b: Motorcycle,
+    unit: SpeedUnit,
+  ) {
+    this.text(
+      "replay-speed",
+      `${speedText(b.speed, unit)} ${unit} · G${b.gear}`,
+    );
+    this.text("replay-rpm", `${Math.round(b.rpm).toLocaleString()} RPM`);
+    this.text(
+      "replay-inputs",
+      `THR ${Math.round(b.throttleInput * 100)}% · BRAKE ${Math.round(b.brakeInput * 100)}%`,
+    );
+    this.text(
+      "replay-condition",
+      b.crashed
+        ? "RIDER DOWN"
+        : `LEAN ${Math.round((Math.abs(b.lean) * 180) / Math.PI)}° · SLIP ${Math.round(b.slip * 100)}%`,
+    );
+    this.text(
+      "replay-time",
+      `${formatTime(clock.time)} / ${formatTime(replay.endTime)}`,
+    );
+    this.text("replay-toggle", clock.paused ? "PLAY" : "PAUSE");
+    this.root
+      .querySelector("#replay-toggle")
+      ?.setAttribute(
+        "aria-label",
+        clock.paused ? "Play replay" : "Pause replay",
+      );
+    const input = this.root.querySelector<HTMLInputElement>(
+      '[data-replay="time"]',
+    );
+    if (input && !this.replayScrubbing) input.value = String(clock.time);
   }
   garageControls(b: Build, save: SavedData) {
     const select = (key: keyof Build, label: string, options: string[]) =>
@@ -213,6 +300,7 @@ export class UI {
     const section = (s: string) => `<h3 class="control-section">${s}</h3>`;
     if (this.category === "Machine")
       return (
+        `<p id="class-character" class="field-note"></p>` +
         section("01 / THE MACHINE") +
         select("bike", "Motorcycle class", [
           "Superbike",
@@ -242,7 +330,7 @@ export class UI {
       );
     if (this.category === "Performance")
       return (
-        `<p class="field-note">Every adjustment changes the simulation. Figures compare this build with stock specifications.</p>` +
+        `<div id="upgrade-comparison" class="upgrade-comparison"></div><p class="field-note">Physics changes: engine/ECU/exhaust stages, gearing, springs/damping, brakes, tire compound, aero efficiency and Aero bodywork. Paint, wheel/silencer designs and rider equipment are cosmetic. Figures below compare stock in the same class.</p>` +
         section("01 / POWERTRAIN") +
         range("engine", "Engine stage", 3) +
         range("ecu", "ECU stage", 3) +
@@ -272,7 +360,22 @@ export class UI {
     return `<h3 class="control-section">YOUR PERSONAL COLLECTION</h3><label class="control-row"><span>Build name</span><input type="text" maxlength="32" data-build="name" value="${esc(b.name)}" aria-label="Build name"></label><p class="field-note">Save up to 12 complete motorcycle and rider configurations on this device.</p><div class="saved-builds">${save.builds.length ? save.builds.map((v, i) => `<div class="saved-build"><i style="background:${v.paint}"></i><div><b>${esc(v.name)}</b><span>${v.bike} / #${v.number}</span></div><button data-action="load-build" data-value="${i}" aria-label="Load ${esc(v.name)}">${icon("arrow", 16)}</button><button data-action="delete-build" data-value="${i}" aria-label="Delete ${esc(v.name)}">${icon("close", 15)}</button></div>`).join("") : '<div class="empty-builds">Your next great build starts here.<br>Make it yours, then hit Save Build.</div>'}</div><button class="secondary wide" data-action="factory">RESTORE FACTORY BUILD</button>`;
   }
   updateSpecs(b: Build) {
-    const s = getSpec(b);
+    const s = getSpec(b),
+      stock = getSpec({ ...DEFAULT_BUILD, bike: b.bike });
+    const diff = (value: number, digits = 1) =>
+      `${value >= 0 ? "+" : ""}${value.toFixed(digits)}`;
+    const comparison = document.getElementById("upgrade-comparison");
+    if (comparison)
+      comparison.innerHTML = `<b>VS STOCK ${b.bike.toUpperCase()}</b><span>${diff((s.power - stock.power) / 0.7457, 0)} HP · ${diff(s.torque - stock.torque)} Nm</span><span>${diff((s.grip / stock.grip - 1) * 100)}% grip · ${diff(((100 / 3.6) ** 2 / 2) * (1 / s.brake - 1 / stock.brake))} m stopping</span><span>${diff((s.finalDrive / stock.finalDrive - 1) * 100)}% final drive · ${diff((s.spring / stock.spring - 1) * 100)}% spring rate</span><small>Stopping estimate: 100–0 km/h, level road, upright. Not a measured test run.</small>`;
+    const character = document.getElementById("class-character");
+    if (character)
+      character.textContent = {
+        Superbike:
+          "Superbike · maximum power, high-speed aero bodywork. Demands earlier braking.",
+        Supersport:
+          "Supersport · lighter machine, high-revving delivery, strongest stock grip.",
+        Naked: "Naked · broad torque, upright cockpit, more aerodynamic drag.",
+      }[b.bike];
     const values: Record<string, string> = {
       "spec-power": `${Math.round(s.power / 0.7457)} <small>HP</small>`,
       "spec-torque": `${Math.round(s.torque)} <small>NM</small>`,
@@ -304,7 +407,19 @@ export class UI {
     this.text("hud-time", formatTime(d.time));
     this.text("hud-current", formatTime(d.lapTime));
     const you = d.entries.find((r) => r.player);
-    this.text("hud-best", formatTime(you?.tracker.best ?? Infinity));
+    this.text(
+      "hud-best",
+      formatTime(
+        Math.min(you?.tracker.best ?? Infinity, d.personalBest ?? Infinity),
+      ),
+    );
+    const t = d.track.nearest(b.x, b.z).t;
+    this.text("route-sector", sectorName(d.track.info.id, t));
+    this.text("route-warning", d.routeWarning ?? "");
+    this.text(
+      "checkpoint-status",
+      `NEXT: ${you?.tracker.next === 0 ? "FINISH" : `CHECKPOINT ${(you?.tracker.next ?? 0) + 1} / 16`} · ${you?.tracker.validLap ? "LAP VALID" : "LAP INVALID"}`,
+    );
     this.text("hud-transmission", d.manual ? "MANUAL" : "AUTO");
     this.text("hud-fps", `${Math.round(d.fps)} FPS`);
     const pos = document.getElementById("hud-position");
@@ -332,7 +447,7 @@ export class UI {
       b.crashed
         ? "RIDER DOWN · Recovering…"
         : !you?.tracker.validLap
-          ? "LAP INVALIDATED · Stay within track limits"
+          ? `LAP INVALIDATED · ${you?.tracker.invalidReason || "Track limits"}`
           : Math.abs(d.track.nearest(b.x, b.z).distance) >
               d.track.info.width / 2
             ? "OFF TRACK · Reduced grip"
@@ -343,7 +458,7 @@ export class UI {
       leaderboard.innerHTML = d.entries
         .map(
           (e, i) =>
-            `<div class="${e.player ? "is-player" : ""}"><span>${i + 1}</span><b>${esc(e.name)}</b><small>${e.player ? "YOU" : e.tracker.finished ? "FIN" : e.tracker.completed + 1 + "/" + d.laps}</small></div>`,
+            `<div class="${e.player ? "is-player" : ""}"><span>${i + 1}</span><b>${esc(e.name)}</b><small>${e.player ? "YOU" : e.tracker.finished ? "FIN" : esc(e.style ?? "RIVAL")}</small></div>`,
         )
         .join("");
     this.drawMap(d);

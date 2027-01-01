@@ -1,3 +1,4 @@
+import type { RouteEvents } from "../world/RouteEvents";
 import { GroundContact } from "./GroundContact";
 import type { Heightfield } from "../world/Heightfield";
 import RAPIER from "@dimforge/rapier3d-compat";
@@ -18,6 +19,7 @@ export class CollisionWorld {
     bikes: Motorcycle[],
     field?: Heightfield,
     scenery?: import("three").Object3D,
+    events?: RouteEvents,
   ) {
     this.world.free();
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
@@ -90,6 +92,21 @@ export class CollisionWorld {
           body,
         );
       }
+    }
+    for (const o of events?.obstacles ?? []) {
+      if (o.kind !== "barrier") continue;
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(o.halfWidth, 0.43, o.halfLength)
+          .setTranslation(o.x, o.y + 0.46, o.z)
+          .setRotation({
+            x: 0,
+            y: Math.sin(o.yaw / 2),
+            z: 0,
+            w: Math.cos(o.yaw / 2),
+          })
+          .setFriction(0.35)
+          .setRestitution(0.08),
+      );
     }
     for (const bike of bikes) {
       const body = this.world.createRigidBody(

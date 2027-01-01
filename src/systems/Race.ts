@@ -12,6 +12,13 @@ export class LapTracker {
   finished = false;
   finishTime = Infinity;
   validLap = true;
+  invalidReason = "";
+  rejectedLaps = 0;
+  lastRejection = "";
+  invalidate(reason: string) {
+    this.validLap = false;
+    this.invalidReason = reason;
+  }
   constructor(
     initialT: number,
     public laps: number,
@@ -25,8 +32,24 @@ export class LapTracker {
     if (delta > 0.5) delta -= 1;
     const old = this.lastT;
     this.lastT = t;
+    if (Math.abs(lateral) > width / 2 + 3) this.invalidate("Track limits");
     if (delta <= 0 || delta > 0.08) return;
-    if (Math.abs(lateral) > width / 2 + 3) this.validLap = false;
+    const crossedStart = old > t && delta > 0;
+    if (
+      crossedStart &&
+      this.started &&
+      this.next !== 0 &&
+      Math.abs(lateral) < width / 2 + 2
+    ) {
+      this.rejectedLaps++;
+      this.lastRejection =
+        this.invalidReason || `Missed checkpoint ${this.next + 1} / 16`;
+      this.next = 1;
+      this.lapStart = time;
+      this.validLap = true;
+      this.invalidReason = "";
+      return;
+    }
     const gate = this.next / 16;
     let toGate = gate - old;
     if (toGate < 0) toGate += 1;
@@ -34,9 +57,12 @@ export class LapTracker {
       if (this.next === 0) {
         if (this.started) {
           if (!this.validLap) {
+            this.rejectedLaps++;
+            this.lastRejection = this.invalidReason || "Invalid lap";
             this.next = 1;
             this.lapStart = time;
             this.validLap = true;
+            this.invalidReason = "";
             return;
           }
           this.completed++;
@@ -50,6 +76,7 @@ export class LapTracker {
         } else this.started = true;
         this.lapStart = time;
         this.validLap = true;
+        this.invalidReason = "";
       }
       this.next = (this.next + 1) % 16;
     }
@@ -66,6 +93,8 @@ export interface RaceEntry {
   tracker: LapTracker;
   t: number;
   player: boolean;
+  style?: string;
+  tactic?: string;
 }
 export function rankEntries(entries: RaceEntry[]) {
   return [...entries].sort((a, b) => {
@@ -78,8 +107,11 @@ export function rankEntries(entries: RaceEntry[]) {
 }
 export const MODE_DESCRIPTIONS: Record<Mode, string> = {
   "Quick Race": "Three laps. Five riders. One perfect line.",
-  Championship: "Five rounds. Every point matters.",
-  "Time Trial": "An empty circuit. Just you against the clock.",
-  Practice: "Learn the circuit. Find your braking points.",
+  Championship:
+    "Five consecutive circuits. Points: 25 / 20 / 16 / 13 / 11. Highest total wins.",
+  "Time Trial":
+    "Three valid laps. No rivals or roadworks. Set a personal best on this device.",
+  Practice:
+    "Unlimited laps. Learn the circuit; finish from Pause to review your replay.",
   "Free Ride": "No clock. No pressure. Just ride.",
 };
