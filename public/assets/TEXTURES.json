@@ -130,5 +130,38 @@
     "distribution": "https://github.com/zuujis-cc0/ambientcg-materials-grass/blob/17bf05d58901a9d712bf6ecd6f5342eb2f64194d/Grass001/1K-JPG/Grass001_1K-JPG_Roughness.jpg",
     "sha256": "8810effd44756341170d551501b7d0c645dc2395dbce46a8c7f1e61045258a06",
     "bytes": 823623
+  },
+  {
+    "file": "rider/leather-color.jpg",
+    "set": "Leather001",
+    "channel": "color",
+    "creator": "ambientCG",
+    "license": "CC0-1.0",
+    "original": "https://ambientcg.com/a/Leather001",
+    "distribution": "https://github.com/zuujis-cc0/ambientcg-materials-leather/blob/424dd18a8f2ae7505f1059bb915ae13967f8cc3c/Leather001/1K-JPG/Leather001_1K-JPG_Color.jpg",
+    "sha256": "65e1a0fcc16cd9939881abe8e92cfd27114ef2f62ebfe09f66203a293c12be66",
+    "bytes": 687577
+  },
+  {
+    "file": "rider/leather-normal.jpg",
+    "set": "Leather001",
+    "channel": "normal",
+    "creator": "ambientCG",
+    "license": "CC0-1.0",
+    "original": "https://ambientcg.com/a/Leather001",
+    "distribution": "https://github.com/zuujis-cc0/ambientcg-materials-leather/blob/424dd18a8f2ae7505f1059bb915ae13967f8cc3c/Leather001/1K-JPG/Leather001_1K-JPG_NormalGL.jpg",
+    "sha256": "9db4139a524ea674cf5b8e73538c1d26ce7576be29600c1cbf44445076237afa",
+    "bytes": 1565074
+  },
+  {
+    "file": "rider/leather-roughness.jpg",
+    "set": "Leather001",
+    "channel": "roughness",
+    "creator": "ambientCG",
+    "license": "CC0-1.0",
+    "original": "https://ambientcg.com/a/Leather001",
+    "distribution": "https://github.com/zuujis-cc0/ambientcg-materials-leather/blob/424dd18a8f2ae7505f1059bb915ae13967f8cc3c/Leather001/1K-JPG/Leather001_1K-JPG_Roughness.jpg",
+    "sha256": "474c661108a552a7cf26efe038525f5545bfe0d7e9f42b4c2aacfa7b1293a811",
+    "bytes": 518788
   }
 ]
