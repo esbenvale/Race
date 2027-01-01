@@ -8,13 +8,13 @@ A playable single-player WebGL motorcycle racing game, built in the repository r
 - **First person:** an eye position behind the bars instead of on the windscreen, visible forearms/gloves, tank, steering bars and a correctly facing live instrument display. Speed, unit, gear and RPM update on the actual 3D dashboard. Only obstructing head/torso/upper-arm geometry is hidden in rider view; other views restore the complete rider. Gentle partial horizon roll follows the lean without rolling the camera as far as the motorcycle.
 - **Distinct models:** Superbike has wide aero bodywork, large winglets and twin blade LEDs; Supersport has a narrow fairing/tank, raised pointed tail and single projector; Naked has an exposed tubular frame, round headlamp, wider raised bars and short screen. These are different procedural meshes, not paint-only or uniform-scale variants. The same designs are used on PC/mobile.
 - **Units:** settings offer **km/h, mph, m/s and knots**. Preferences persist and both the HUD and 3D instruments use the selected unit; simulation/replays remain in SI units.
-- **Photo PBR:** local 1K Poly Haven Asphalt 02 color/roughness maps, a subtle bump approximation, photographic bark color/normal maps and rock color/normal/roughness maps. Maps are requested when the corresponding nearby scenery is needed and pooled by the existing streamer. Attribution/provenance is in [`public/assets/CREDITS.md`](public/assets/CREDITS.md) and linked in Settings.
+- **Photo PBR:** local 1K Poly Haven Asphalt 02 color/normal/roughness maps, photographic bark color/normal maps and rock color/normal/roughness maps. Maps are requested when the corresponding nearby scenery is needed and pooled by the existing streamer. Attribution/provenance is in [`public/assets/CREDITS.md`](public/assets/CREDITS.md) and linked in Settings.
 - **Real HDRI:** Blouberg Sunrise 2 radiance HDR drives daylight sky and PMREM image-based lighting. The rendered horizon blends into scene fog so photographed foreground buildings do not float behind the mountains. Night retains its dark sky with dimmed HDR illumination. The procedural sky remains a network-failure fallback.
 - **Grounding / finish:** soft PCF shadow filtering and the existing contact-shadow layer, physical clear-coat paint with distinct matte/gloss/metallic/pearl finishes, and a wet dielectric coat on asphalt.
 - **Wet road reflections:** Three.js screen-space ray-marched reflections are restricted to resident road surfaces. Rays use the current speed-FOV projection every frame. Screen-space hits can reflect the visible bike and scene; off-screen/occluded objects cannot be reflected by SSR and use environment lighting instead. Wet surface and SSR toggles are independent.
 - **Spray / atmosphere / grade:** bounded particles from front/rear tire contact points when the road is wet; depth-aware ray-marched height fog (available in Auto/High rather than High only); selectable Natural/Cinema/Neutral linear-light color grading before the output transform. Wet surface/spray are visual effects, not calibrated wet-tire or rainfall physics.
 
-**Important unfinished request:** the rock/tree **meshes are not photoscans**. They remain procedural meshes with photographic PBR textures. No unlicensed scanned models or invented scan provenance are shipped. Genuine licensed photogrammetry rock/tree geometry is still outstanding.
+**Asset method:** the rock/tree meshes are procedural geometry with photographic PBR textures, not photoscanned meshes. The follow-up texture update adds complete CC0 grass, gravel and sand sets from ambientCG / Poly Haven; photographic surfaces are used instead of waiting for scanned geometry. The terrain and roadside shoulders now have matching color/OpenGL-normal/roughness maps. Texture scale is consistent across streamed terrain chunks, maps are pooled per active world, and `public/assets/TEXTURES.json` records pinned sources and verified hashes for all twelve asphalt/ground maps.
 
 Near-player factories, speed look-ahead, residency limits and disposal remain in place. Low quality retains the same mesh/texture assets but bypasses SSR, volumetric postprocessing, grading and dynamic shadows. Heavy effects are optional; no physical-device performance or photorealism claim is made.
 
@@ -176,7 +176,7 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 
 ## Verification
 
-**106 automated tests** cover:
+**121 automated tests** cover:
 
 - Engine/gear behavior, deterministic stepping, countersteering, force-driven cornering.
 - Screen-space left/right travel for keyboard, touch and gamepad at three headings, including the original reversed-steering regression.
@@ -187,6 +187,7 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 - Configuration sanitization, sequential checkpoints, invalid/reverse/shortcut laps, timing, ranking and replay restoration.
 - Two valid AI laps on **every** circuit with no solo crashes.
 - Lazy generation, per-frame limits, speed look-ahead, bounded residency, shared resource lifetime, return-trip determinism and identical low/high foliage data.
+- Source texture integrity/license manifest, complete PBR sets, texture pooling/color spaces, biome selection and photographic terrain materials.
 - SI-to-display unit conversions, old/new save sanitization, monotonic speed-camera feedback, stable zero-sensation mode, cockpit instrument framing and bounded front/rear wheel spray.
 - High-speed Rapier guardrail impact containment.
 - A five-bike Rapier AI grid completing a valid race (all five finished without crashes in the deterministic test).

@@ -1,5 +1,9 @@
 import * as T from "three";
-import { asphaltMaterial } from "./PhotoMaterials";
+import {
+  asphaltMaterial,
+  groundMaterial,
+  groundSurface,
+} from "./PhotoMaterials";
 import { WorldStream } from "./WorldStream";
 import { Track } from "./Track";
 import { Heightfield } from "./Heightfield";
@@ -90,7 +94,8 @@ export function createTrackEnvironment(track: Track) {
     night = track.info.id === "metro",
     coast = track.info.id === "coastal";
   const stream = new WorldStream(group);
-  const groundMat = material(track.info.ground, 0, 0.95);
+  let groundMat: T.MeshStandardMaterial | undefined,
+    gravel: T.MeshStandardMaterial | undefined;
   const heightfield = new Heightfield(track);
   group.userData.heightfield = heightfield;
   group.add(
@@ -102,26 +107,12 @@ export function createTrackEnvironment(track: Track) {
     asphalt = roadSurface.material;
   group.userData.setWet = roadSurface.setWet;
   // Gravel drainage strips between painted edges and barriers.
-  const gravel = material(
-    track.info.biome === "desert" ? 0xb09c7d : 0x85877b,
-    0,
-    0.99,
-  );
   const white = material(0xe7e6d8, 0.02, 0.8),
     red = material(0xc85c48, 0.05, 0.6),
     rail = material(0x9ca6a4, 0.6, 0.48),
     dark = material(0x303c39, 0.5, 0.6);
   const sidewalk = material(0x606969, 0, 0.83);
-  for (const mat of [
-    groundMat,
-    asphalt,
-    gravel,
-    white,
-    red,
-    rail,
-    dark,
-    sidewalk,
-  ])
+  for (const mat of [asphalt, white, red, rail, dark, sidewalk])
     stream.retain(mat);
   // Continuous gameplay/height data is cheap and always resident. Road render
   // geometry is generated in short local sections, just like the scenery.
@@ -135,6 +126,11 @@ export function createTrackEnvironment(track: Track) {
         center.distanceTo(track.samples[i % track.count].position),
       );
     stream.add(`road:${start}`, group, center.x, center.z, radius, () => {
+      groundMat ??= groundMaterial(
+        stream,
+        groundSurface(track.info.id, track.info.biome),
+      );
+      gravel ??= groundMaterial(stream, "gravel");
       const section = new T.Group(),
         edge = track.info.width / 2;
       const strip = (

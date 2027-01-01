@@ -201,12 +201,25 @@ try {
       )
         reflectedPixels++;
     const road = g.environment.getObjectByName("PBR asphalt section");
+    const terrainMaterials = [];
+    g.environment.traverse((o) => {
+      if (
+        o.isMesh &&
+        o.material.vertexColors &&
+        o.material.userData.photoSurface
+      )
+        terrainMaterials.push(o.material);
+    });
     g.effects.update(0.04, g.bikes[0], false, true);
     return {
       ssr: ssr.enabled,
       reflectedPixels,
       reflectors: ssr.selects.length,
       roughness: !!road.material.roughnessMap,
+      roadNormal: !!road.material.normalMap,
+      terrainPBR:
+        terrainMaterials.length > 0 &&
+        terrainMaterials.every((m) => m.map && m.normalMap && m.roughnessMap),
       photo: road.material.map.image.naturalWidth,
       coat: road.material.clearcoat,
       spray: Array.from(g.effects.kind).filter((k) => k === 3).length,
@@ -220,6 +233,8 @@ try {
       wet.reflectedPixels > 5 &&
       wet.reflectors > 0 &&
       wet.roughness &&
+      wet.roadNormal &&
+      wet.terrainPBR &&
       wet.photo > 0 &&
       wet.coat === 1 &&
       wet.spray > 0 &&
