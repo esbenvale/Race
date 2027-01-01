@@ -20,6 +20,10 @@ The package version is **1.5.1 — Streamed Nature & Road Detail**. The in-game 
 
 **Jump to:** [Latest model improvements](#latest-rider-and-motorcycle-improvements) · [Rendering](#rendering-and-speed-feedback) · [Run locally](#run) · [Controls and modes](#play) · [Garage](#garage-and-customization) · [Verification](#verification)
 
+## Credits
+
+The **Credits** navigation tab acknowledges contributors, including **Vaelric — Game Testing and Suggestions**. Add future contributors to `src/ui/Credits.ts`; the screen renders the list automatically. Third-party asset and license acknowledgements remain linked separately. `npm run test:credits` verifies navigation and responsive layouts.
+
 ## Latest scenery improvements
 
 - Imported broadleaf trees (BabylonJS Assets, CC-BY-4.0), pine/fir saplings and groundcover (Poly Haven, CC0), and a sourced boulder mesh with photographic PBR maps. The procedural scenery remains a loading/failure fallback, not the advertised imported model.

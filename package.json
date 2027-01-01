@@ -18,7 +18,8 @@
     "test:audio": "node scripts/audio-design.mjs",
     "test:roadcraft": "node scripts/roadcraft.mjs",
     "test:nature": "node scripts/nature-models.mjs",
-    "assets:nature": "node scripts/prepare-nature-assets.mjs"
+    "assets:nature": "node scripts/prepare-nature-assets.mjs",
+    "test:credits": "node scripts/credits.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",
