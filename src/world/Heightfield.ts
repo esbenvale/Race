@@ -1,4 +1,5 @@
 import * as T from "three";
+import { WorldStream } from "./WorldStream";
 import { clamp, lerp } from "../core/math";
 import type { Track } from "./Track";
 
@@ -37,7 +38,10 @@ export class Heightfield {
         Math.max(...xs) - Math.min(...xs),
         Math.max(...zs) - Math.min(...zs),
       ) + 1300;
-    this.resolution = Math.max(192, Math.min(384, Math.ceil(this.size / 9)));
+    this.resolution = Math.max(
+      192,
+      Math.min(384, Math.ceil(this.size / 9 / 8) * 8),
+    );
     const n = this.resolution;
     this.heights = new Float32Array((n + 1) ** 2);
     this.distances = new Float32Array((n + 1) ** 2);
@@ -99,7 +103,23 @@ export class Heightfield {
     );
   }
   height(x: number, z: number) {
-    return this.sample(this.heights, x, z);
+    // Match the rendered cell triangles rather than a bilinear surface which
+    // can float above/below them on a steep hill.
+    const n = this.resolution,
+      gx = clamp(((x - this.minX) / this.size) * n, 0, n - 0.00001),
+      gz = clamp(((z - this.minZ) / this.size) * n, 0, n - 0.00001);
+    const ix = Math.floor(gx),
+      iz = Math.floor(gz),
+      fx = gx - ix,
+      fz = gz - iz,
+      i = iz * (n + 1) + ix;
+    const a = this.heights[i],
+      b = this.heights[i + n + 1],
+      c = this.heights[i + n + 2],
+      d = this.heights[i + 1];
+    return fx + fz <= 1
+      ? a + (b - a) * fz + (d - a) * fx
+      : c + (d - c) * (1 - fz) + (b - c) * (1 - fx);
   }
   clearance(x: number, z: number) {
     return this.sample(this.distances, x, z);
@@ -151,13 +171,16 @@ export class Heightfield {
     geo.computeBoundingSphere();
     return geo;
   }
-  createMesh() {
+  createMesh(stream?: WorldStream) {
     const group = new T.Group();
     group.name = "Heightmap terrain / adaptive tessellation";
-    const mat = new T.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.97,
-    });
+    const queue = stream || new WorldStream(group);
+    const mat = queue.retain(
+      new T.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.97,
+      }),
+    );
     mat.onBeforeCompile = (shader) => {
       shader.vertexShader =
         "varying vec3 terrainWorld;\n" + shader.vertexShader;
@@ -177,28 +200,31 @@ export class Heightfield {
       for (let x = 0; x < 8; x++) {
         const wx = this.minX + (x + 0.5) * chunkSize,
           wz = this.minZ + (z + 0.5) * chunkSize,
-          lod = new T.LOD();
-        lod.userData.terrainLOD = true;
-        for (const [segments, distance] of [
-          [24, 0],
-          [8, 310],
-          [4, 700],
-        ]) {
-          const mesh = new T.Mesh(
-            this.geometry(
-              wx,
-              wz,
-              chunkSize,
-              Math.ceil(segments * Math.min(2, this.size / 1900)),
-            ),
-            mat,
-          );
-          mesh.receiveShadow = true;
-          mesh.castShadow = true;
-          lod.addLevel(mesh, distance);
-        }
-        lod.position.set(wx, 0, wz);
-        group.add(lod);
+          radius = (chunkSize * Math.SQRT2) / 2;
+        queue.add(`terrain:${x}:${z}`, group, wx, wz, radius, () => {
+          const lod = new T.LOD();
+          lod.userData.terrainLOD = true;
+          for (const [segments, distance] of [
+            [24, 0],
+            [8, 310],
+            [4, 700],
+          ]) {
+            const mesh = new T.Mesh(
+              this.geometry(
+                wx,
+                wz,
+                chunkSize,
+                Math.round((segments * this.resolution) / 192),
+              ),
+              mat,
+            );
+            mesh.receiveShadow = true;
+            mesh.castShadow = true;
+            lod.addLevel(mesh, distance);
+          }
+          lod.position.set(wx, 0, wz);
+          return lod;
+        });
       }
     return group;
   }

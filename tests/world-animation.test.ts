@@ -39,6 +39,18 @@ describe("heightmaps, tessellation and scattering", () => {
     const world = createScattering(field),
       matrix = new T.Matrix4(),
       position = new T.Vector3();
+    expect(world.children).toHaveLength(0);
+    const start = track.at(0).position;
+    world.userData.stream.update(
+      start.x,
+      start.z,
+      0,
+      0,
+      false,
+      undefined,
+      160,
+      Infinity,
+    );
     let count = 0;
     world.traverse((o) => {
       if (o instanceof T.InstancedMesh) {
@@ -53,6 +65,7 @@ describe("heightmaps, tessellation and scattering", () => {
       }
     });
     expect(count).toBeGreaterThan(600);
+    world.userData.stream.dispose();
   });
 });
 describe("sculpted models and parented skeletal animation", () => {
@@ -179,12 +192,7 @@ describe("endurance circuits", () => {
             const wx = field.minX + (x + 0.5) * chunkSize,
               wz = field.minZ + (z + 0.5) * chunkSize;
             mesh = new T.Mesh(
-              field.geometry(
-                wx,
-                wz,
-                chunkSize,
-                Math.ceil(24 * Math.min(2, field.size / 1900)),
-              ),
+              field.geometry(wx, wz, chunkSize, field.resolution / 8),
               mat,
             );
             mesh.position.set(wx, 0, wz);

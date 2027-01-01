@@ -9,6 +9,7 @@ import {
   type Mode,
 } from "./core/config";
 import { clamp } from "./core/math";
+import { WorldStream } from "./world/WorldStream";
 import { Track, TRACKS } from "./world/Track";
 import {
   createGarage,
@@ -364,13 +365,17 @@ class Game {
     this.running = false;
     this.replaying = false;
     this.input.clear();
-    if (this.environment) this.environment.visible = false;
+    if (this.environment) {
+      disposeGroup(this.environment);
+      this.environment = null;
+    }
     this.models.forEach((m) => (m.root.visible = false));
     this.effects.clear();
     this.effects.group.visible = this.save.particles;
     this.preview.root.visible = true;
     this.garage.visible = true;
     this.graphics.garage();
+    this.graphics.terrain = undefined;
     if (this.comparison) {
       this.comparison = false;
       this.rebuildPreview();
@@ -408,6 +413,7 @@ class Game {
       }
       this.track = new Track(TRACKS[this.trackIndex]);
       this.environment = createTrackEnvironment(this.track);
+      this.graphics.terrain = this.environment.userData.heightfield;
       this.graphics.scene.add(this.environment);
       this.environment.visible = true;
       this.garage.visible = false;
@@ -457,8 +463,19 @@ class Game {
             new RacerAI(bike, 0.88 - i * 0.024, 0.8 - i * 0.05, names[i]),
           );
       }
+      // Prime only the immediate spawn area, yielding between small batches.
+      // The countdown continues filling the view; distant factories stay unrun.
+      for (let frame = 0; frame < 8; frame++) {
+        this.updateWorldStream();
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      }
       this.graphics.applySceneQuality(this.environment!);
-      this.collision.setup(this.track, this.bikes);
+      this.collision.setup(
+        this.track,
+        this.bikes,
+        this.environment!.userData.heightfield,
+        this.environment!,
+      );
       this.graphics.race(this.track.info.sky, this.track.info.id === "metro");
       this.time = 0;
       this.countdown = 3;
@@ -561,7 +578,8 @@ class Game {
       const b = this.bikes[i],
         entry = this.entries[i],
         road = this.track.nearest(b.x, b.z);
-      b.y = this.track.groundAt(road);
+      b.y =
+        this.collision.ground?.height(b.x, b.z) ?? this.track.groundAt(road);
       entry.t = road.t;
       const previousBest = entry.tracker.best;
       entry.tracker.update(
@@ -620,6 +638,14 @@ class Game {
       this.trackIndex,
       this.mode,
       this.lastResult,
+    );
+  }
+  updateWorldStream() {
+    if (!this.environment?.visible || !this.bikes.length) return;
+    const stream = this.environment.userData.stream as WorldStream | undefined,
+      b = this.bikes[0];
+    stream?.update(b.x, b.z, b.heading, b.speed, this.graphics.low, (o) =>
+      this.graphics.applySceneQuality(o),
     );
   }
   frame(now: number) {
@@ -708,6 +734,7 @@ class Game {
         this.control.brake > 0.05 ? 0 : this.control.throttle,
         this.running,
       );
+      this.updateWorldStream();
       this.graphics.draw(rawDt);
     } catch (error) {
       console.error("Frame failed", error);

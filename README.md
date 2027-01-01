@@ -2,6 +2,22 @@
 
 A playable single-player WebGL motorcycle racing game, built in the repository root with **Three.js, TypeScript, Rapier 3D, and Vite**. Original procedural motorcycles, skeletal riders, circuits, textures, garage, and synthesized audio are included as source; no paid assets, accounts, API keys, or external asset services are needed.
 
+## v1.3.0 — near-player streaming, steering/camera and terrain correction
+
+This correction prioritizes the reported playability failures rather than adding more postprocessing. The homepage badge identifies **v1.3.0** after it is built and deployed.
+
+- **Near-player generation:** road sections, terrain tiles, vegetation, urban buildings, lamps, route signs, pits, grandstands and landmarks are deferred factories, not an entire prebuilt map hidden with visibility flags. A small spawn-area warm-up yields between frames. Generation follows the player (including replay/reset), looks ahead with speed and evicts distant chunk buffers/resources with hysteresis. There is a hard cap of **160 resident chunks**, with a **460 m** loading radius plus chunk bounds and up to **140 m** of look-ahead. Shared templates/textures stay pooled until the map is disposed; returning to the garage releases the streamed world.
+- **Same PC/mobile models:** identical seeds, mesh templates, instance placement, grass and terrain LOD rules on both. Low quality limits generation to one chunk per frame with a 1.5 ms soft factory budget; normal quality allows two / 3 ms. A single factory may exceed that soft budget. Pixel ratio, shadows and postprocessing can be reduced, without swapping in different mobile models. These are small procedural textures, shared across devices. Continuous track/height/physics data and a few small start-area objects remain resident for safe gameplay; this is not a fully out-of-core physics engine.
+- One rider-relative steering contract across input, physics and AI: negative means left, positive means right. Existing replay samples store world poses, not input signs.
+- A single anchored riding-camera rig replaces independently lagging eye/look-at positions, which could make the motorcycle sweep toward the opposite edge during a correct physical turn. The cockpit lean offset now uses the rider-right vector at every heading.
+- Assisted cornering injects **no artificial lateral drift**. Simulation-only oversteer is bounded and points outward when the rear grip budget is exceeded; countersteer remains a brief handlebar transient. Roll release/reversal is quicker, with front/rear load transfer exposed for regression tests.
+- Hill heightfields now supply real off-road wheel support and a Rapier terrain collider. The game no longer overwrites hill height with nearest-road height. Steep uphill steps are blocked, chassis CCD is enabled, the terrain boundary is constrained and the camera stays above the ground. Height interpolation follows the rendered triangles. This remains a dedicated wheel-support model, not a full general-purpose rigid-body motorcycle solver.
+- Opaque pine-cone tiers are replaced by branched needle/frond geometry; broadleaf templates have small three-dimensional leaf clusters. The city has modular facades, setbacks, ledges, lit shop fronts and street lamps; building volumes receive solid colliders.
+
+**Validation change:** browser regression checks now execute `Game.fixedStep`, Rapier, actual model transforms and the live following camera in all three riding views. They also move the real game bike off-road onto a hill and check bike/camera support. Frozen-camera sign checks alone were insufficient.
+
+**Deferred deliberately:** new wet reflections and rain scattering are not implemented in this correction. Existing clear-coat materials and adjustable camera-motion blur remain available; they are not new additions in this release. Physical Android handling and subjective feel are still unverified.
+
 ## v1.2.0 — direction fix, longer roads and visual refinement
 
 The homepage header now shows **v1.2.0** and the build’s Git revision; hover for its UTC build time. The stamp comes from the running JavaScript bundle, so an old cached build cannot claim the new release number. After the release is merged/deployed, refresh the public page and check that badge.
@@ -133,7 +149,7 @@ src/
 - Shadows, volumetrics, particles and motion blur have persistent controls. Low skips postprocessing/dynamic shadows/grass and reduces terrain detail earlier; devices without floating-point color targets also fall back to Low; Auto can fall back to Low. Soft contact decals preserve grounding on Low.
 - Damped, look-ahead cameras with dynamic FOV and subtle lean inclination.
 - Web Audio engine harmonics, class-dependent firing cadence, RPM/load filtering, shift ticks, exhaust-like low harmonics, wind and friction noise. Audio is synthesized, not sampled from real engines.
-- **Heightmaps / tessellation:** deterministic CPU heightfields with road-safe shoulders, circuit-specific relief, slope/altitude vertex coloring, surface detail and 64 terrain LOD tiles. Geometry uses 24/8/4 subdivisions according to distance, scaled up to 2× on the larger maps. This is adaptive pre-subdivided geometry, not hardware tessellation (which WebGL does not expose).
+- **Heightmaps / tessellation:** deterministic CPU heightfields with road-safe shoulders, circuit-specific relief, slope/altitude vertex coloring, surface detail and 64 terrain LOD tiles. Geometry uses 24/8/4 subdivisions according to distance, scaled to the heightfield resolution (up to 2× on the larger maps), with a matching fine terrain collider. This is adaptive pre-subdivided geometry, not hardware tessellation (which WebGL does not expose).
 - **Instancing / scattering:** seeded vegetation, rocks and wind-animated grass positioned on the heightfield, with slope, water and road exclusion; spatially tiled batches allow frustum culling instead of drawing an entire forest as one giant batch.
 - **Particles:** reusable pools for soft dust, tire smoke and impact sparks, plus 256 fading instanced skid marks. Physics slip/surface/crash/braking state drives emission. Particles are not spawned as disposable meshes.
 - GPU instancing for rails, curbs, trees and spectators; frustum culling; terrain LOD; bounded particle and replay pools; explicit geometry/material/texture disposal; async WASM startup; frame-rate profiling and automatic quality reduction.
@@ -144,7 +160,7 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 
 ## Verification
 
-**78 automated tests** cover:
+**96 automated tests** cover:
 
 - Engine/gear behavior, deterministic stepping, countersteering, force-driven cornering.
 - Screen-space left/right travel for keyboard, touch and gamepad at three headings, including the original reversed-steering regression.
@@ -154,11 +170,12 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 - All track closures, elevations, banking and nearest-point sampling.
 - Configuration sanitization, sequential checkpoints, invalid/reverse/shortcut laps, timing, ranking and replay restoration.
 - Two valid AI laps on **every** circuit with no solo crashes.
+- Lazy generation, per-frame limits, speed look-ahead, bounded residency, shared resource lifetime, return-trip determinism and identical low/high foliage data.
 - High-speed Rapier guardrail impact containment.
 - A five-bike Rapier AI grid completing a valid race (all five finished without crashes in the deterministic test).
 
 The Chromium browser suite checks WebGL startup, High rendering, real customization, performance tuning, saved builds, race movement/opponents, pause/settings, results/replays, persistence after reload, landscape touch press/cancel/release and browser error capture. It is desktop/touch-emulated verification, not a replacement for physical Android device testing or human handling evaluation.
 
-`npm run test:graphics` starts and closes its own Vite test server, renders the complete High pipeline, reads back the captured scene-depth buffer, and checks the live skeleton, 64 LOD tiles, thousands of instances and particle emission. It then tests Low fallback and individual effects disabled, the homepage version badge, actual keyboard/touch travel and startup/rendering of all three new circuits, capturing browser/WebGL errors. Set `SCREENSHOTS=1` to capture `.artifacts/graphics-high.png`. The Pages workflow runs it before deployment.
+`npm run test:graphics` starts and closes its own Vite test server, renders the complete High pipeline, reads back the captured scene-depth buffer, and checks the live skeleton, only nearby LOD tiles, local instances and particle emission. It then tests Low fallback without geometry substitutions, bounded streaming, movement to a distant map section, eviction/regeneration, garage cleanup, and individual effects disabled, the homepage version badge, actual keyboard/touch travel, full-game moving-camera cornering, real off-road bike/camera support, and startup/rendering of the city and all three endurance circuits, capturing browser/WebGL errors. Set `SCREENSHOTS=1` to capture `.artifacts/graphics-high.png`. The Pages workflow runs it before deployment.
 
 GitHub Actions runs type checking, production compilation, simulation tests and dependency audit. The Pages workflow additionally tests the exact built files on a strict static server under `/Race/`, checks for missing JS/CSS, starts a race, pauses it, and exercises missing-module and startup-timeout error paths before deploying. The in-game Rider’s Guide includes the controls and basic cornering advice.

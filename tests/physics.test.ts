@@ -43,11 +43,11 @@ describe("dedicated motorcycle dynamics", () => {
     const b = new Motorcycle({ ...DEFAULT_BUILD });
     b.speed = 25;
     run(b, 0.15, { ...NO_INPUT, throttle: 0.3, steer: 0.6 });
-    expect(b.lean).toBeLessThan(0);
-    expect(b.steering).toBeLessThan(0);
+    expect(b.lean).toBeGreaterThan(0);
+    expect(b.steering).toBeGreaterThan(0);
     run(b, 2, { ...NO_INPUT, throttle: 0.3, steer: 0.6 });
-    expect(b.heading).toBeGreaterThan(0.1);
-    expect(b.x).toBeGreaterThan(1);
+    expect(b.heading).toBeLessThan(-0.1);
+    expect(b.x).toBeLessThan(-1);
   });
   it("loads the front spring under braking and upgraded brakes stop sooner", () => {
     const a = new Motorcycle({ ...DEFAULT_BUILD }),

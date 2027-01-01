@@ -1,4 +1,6 @@
 import * as T from "three";
+import { ridingCameraPose } from "./RidingCamera";
+import type { Heightfield } from "../world/Heightfield";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -30,6 +32,7 @@ export class Graphics {
   options = { motionBlur: 0.35, volumetrics: true, shadows: true };
   racing = false;
   groundHeight = 0;
+  terrain?: Heightfield;
   previousCameraMode = -1;
   cameraHeading = 0;
   cameraHeadingReady = false;
@@ -173,10 +176,9 @@ export class Graphics {
   }
   applySceneQuality(root: T.Object3D) {
     root.traverse((object) => {
-      if (object.userData.detail === "grass") object.visible = !this.low;
       if (object instanceof T.LOD && object.userData.terrainLOD) {
         object.levels.forEach((level, i) => {
-          level.distance = [0, this.low ? 150 : 310, this.low ? 420 : 700][i];
+          level.distance = [0, 310, 700][i];
         });
       }
     });
@@ -257,7 +259,7 @@ export class Graphics {
       night ? 0x162337 : 0x527ea0,
     );
     this.volume.uniforms.density.value = night ? 0.0022 : 0.00065;
-    this.scene.fog = new T.FogExp2(sky, night ? 0.0018 : 0.00055);
+    this.scene.fog = new T.FogExp2(sky, night ? 0.0045 : 0.004);
     this.garageLights.forEach((x) => (x.visible = false));
     this.sun.intensity = night ? 1.3 : 2.6;
     this.fill.intensity = night ? 0.8 : 0.95;
@@ -306,23 +308,16 @@ export class Graphics {
       target = new T.Vector3(b.x, b.y + 1, b.z);
     this.cinemaTime += dt;
     const mode = replay ? 3 : this.cameraMode;
-    if (mode === 0) {
-      offset.copy(forward).multiplyScalar(-5.2 - b.speed * 0.017);
-      offset.y = 2.1;
-      target.addScaledVector(forward, 2.5 + b.speed * 0.055);
-    }
-    if (mode === 1) {
-      offset.copy(forward).multiplyScalar(-3.3);
-      offset.y = 1.8;
-      target.addScaledVector(forward, 6);
-    }
-    if (mode === 2) {
-      offset.copy(forward).multiplyScalar(0.19);
-      offset.y = 1.34;
-      offset.x += b.lean * 0.12;
-      target
-        .copy(new T.Vector3(b.x, b.y + 1.25, b.z))
-        .addScaledVector(forward, 20);
+    if (mode !== 3) {
+      const rig = ridingCameraPose(
+        new T.Vector3(b.x, b.y, b.z),
+        h,
+        b.speed,
+        mode,
+        b.lean,
+      );
+      offset.copy(rig.eye).sub(new T.Vector3(b.x, b.y, b.z));
+      target.copy(rig.target);
     }
     if (mode === 3) {
       const a = h + Math.sin(this.cinemaTime * 0.17) * 1.6 + 2.5;
@@ -337,15 +332,22 @@ export class Graphics {
       k = mode === 2 ? 25 : mode === 3 ? 3 : 6;
     if (this.camera.position.distanceTo(desired) > 70)
       this.camera.position.copy(desired);
-    this.camera.position.lerp(desired, 1 - Math.exp(-dt * k));
-    this.target.lerp(target, 1 - Math.exp(-dt * 10));
-    this.camera.up
-      .set(
-        -Math.sin(h + Math.PI / 2) * b.lean * 0.06,
-        1,
-        -Math.cos(h + Math.PI / 2) * b.lean * 0.06,
-      )
-      .normalize();
+    if (mode === 3) {
+      this.camera.position.lerp(desired, 1 - Math.exp(-dt * k));
+      this.target.lerp(target, 1 - Math.exp(-dt * 3));
+    } else {
+      this.camera.position.copy(desired);
+      this.target.copy(target);
+    }
+    // The camera has terrain contact too: roadside hills must not reveal their underside.
+    if (this.terrain) {
+      this.camera.position.y = Math.max(
+        this.camera.position.y,
+        this.terrain.height(this.camera.position.x, this.camera.position.z) +
+          0.65,
+      );
+    }
+    this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.target);
     this.camera.fov = damp(
       this.camera.fov,
