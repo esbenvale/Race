@@ -1,3 +1,5 @@
+import { EngineVoice } from "./EngineVoice";
+import { roadSound, slipMix, SuspensionSoundDetector } from "./AudioDesign";
 import { clamp } from "../core/math";
 import type { Motorcycle } from "../physics/Motorcycle";
 export type SoundCue =
@@ -27,6 +29,15 @@ export class RaceAudio {
   ctx: AudioContext | null = null;
   master!: GainNode;
   riding!: GainNode;
+  beds!: GainNode;
+  compressor!: DynamicsCompressorNode;
+  output!: GainNode;
+  playerEngine!: EngineVoice;
+  private roadFilter!: BiquadFilterNode;
+  private brakeNoise!: GainNode;
+  private squeal!: OscillatorNode;
+  private suspensionDetector = new SuspensionSoundDetector();
+  private noiseIndex = 0;
   engine!: OscillatorNode;
   harmonic!: OscillatorNode;
   engineGain!: GainNode;
@@ -52,17 +63,16 @@ export class RaceAudio {
   private lastBike: Motorcycle | null = null;
   private lastImpact = 0;
   private wasCrashed = false;
-  private lastBump = -10;
-  private lastLimiter = -10;
   private cueTimes: Partial<Record<SoundCue, number>> = {};
   private rivalStates = new WeakMap<
     Motorcycle,
     { impact: number; crash: boolean }
   >();
   private opponents: {
-    osc: OscillatorNode;
+    engine: EngineVoice;
     gain: GainNode;
     pan: StereoPannerNode;
+    filter: BiquadFilterNode;
   }[] = [];
   /** Bounded named counters support regression checks without recording sound. */
   readonly played: Partial<Record<SoundCue, number>> = {};
@@ -121,38 +131,35 @@ export class RaceAudio {
     this.ctx = ctx;
     this.master = ctx.createGain();
     this.master.gain.value = 0;
-    const limiter = ctx.createDynamicsCompressor();
+    const limiter = (this.compressor = ctx.createDynamicsCompressor());
     limiter.threshold.value = -12;
-    limiter.knee.value = 12;
-    limiter.ratio.value = 8;
+    limiter.knee.value = 9;
+    limiter.ratio.value = 3;
     limiter.attack.value = 0.003;
     limiter.release.value = 0.16;
-    this.master.connect(limiter).connect(ctx.destination);
+    this.output = ctx.createGain();
+    this.output.gain.value = 1;
+    this.master.connect(limiter).connect(this.output).connect(ctx.destination);
     this.riding = ctx.createGain();
     this.riding.gain.value = 0;
     this.riding.connect(this.master);
-    this.engine = ctx.createOscillator();
-    this.engine.type = "sawtooth";
-    this.harmonic = ctx.createOscillator();
-    this.harmonic.type = "triangle";
-    this.engineGain = ctx.createGain();
-    this.harmonicGain = ctx.createGain();
-    this.engineGain.gain.value = this.harmonicGain.gain.value = 0;
-    this.filter = ctx.createBiquadFilter();
-    this.filter.type = "lowpass";
-    this.filter.frequency.value = 800;
-    this.engine
-      .connect(this.engineGain)
-      .connect(this.filter)
-      .connect(this.riding);
-    this.harmonic.connect(this.harmonicGain).connect(this.filter);
-    this.engine.start();
-    this.harmonic.start();
-    this.loops.push(this.engine, this.harmonic);
-    this.noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    this.beds = ctx.createGain();
+    this.beds.gain.value = 1;
+    this.beds.connect(this.riding);
+    this.noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
     const data = this.noiseBuffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    const noise = (type: BiquadFilterType, freq: number) => {
+    this.playerEngine = new EngineVoice(ctx, this.riding, this.noiseBuffer);
+    this.engine = this.playerEngine.edge;
+    this.harmonic = this.playerEngine.body;
+    this.engineGain = this.playerEngine.edgeGain;
+    this.harmonicGain = this.playerEngine.bodyGain;
+    this.filter = this.playerEngine.filter;
+    const noise = (
+      type: BiquadFilterType,
+      freq: number,
+      destination: AudioNode = this.riding,
+    ) => {
       const source = ctx.createBufferSource(),
         filter = ctx.createBiquadFilter(),
         gain = ctx.createGain();
@@ -161,36 +168,50 @@ export class RaceAudio {
       filter.type = type;
       filter.frequency.value = freq;
       gain.gain.value = 0;
-      source.connect(filter).connect(gain).connect(this.riding);
-      source.start();
+      source.connect(filter).connect(gain).connect(destination);
+      source.start(0, (++this.noiseIndex * 0.371) % this.noiseBuffer.duration);
       this.loops.push(source);
       return { gain, filter };
     };
-    const air = noise("lowpass", 550);
+    const windHighpass = ctx.createBiquadFilter();
+    windHighpass.type = "highpass";
+    windHighpass.frequency.value = 350;
+    windHighpass.connect(this.beds);
+    const air = noise("lowpass", 900, windHighpass);
     this.wind = air.gain;
     this.windFilter = air.filter;
-    this.tire = noise("bandpass", 2100).gain;
-    this.road = noise("lowpass", 650).gain;
-    this.scrape = noise("highpass", 1300).gain;
-    this.ambience = noise("lowpass", 250).gain;
+    const tire = noise("bandpass", 2400);
+    tire.filter.Q.value = 0.85;
+    this.tire = tire.gain;
+    const road = noise("lowpass", 1200, this.beds);
+    this.road = road.gain;
+    this.roadFilter = road.filter;
+    this.scrape = noise("bandpass", 1800).gain;
+    this.ambience = noise("lowpass", 250, this.beds).gain;
+    this.brakeNoise = noise("bandpass", 2600).gain;
     this.brake = ctx.createGain();
     this.brake.gain.value = 0;
-    const squeal = ctx.createOscillator();
+    const squeal = (this.squeal = ctx.createOscillator());
     squeal.type = "sine";
-    squeal.frequency.value = 1350;
+    squeal.frequency.value = 1900;
     squeal.connect(this.brake).connect(this.riding);
     squeal.start();
     this.loops.push(squeal);
     for (let i = 0; i < 2; i++) {
-      const osc = ctx.createOscillator(),
-        gain = ctx.createGain(),
-        pan = ctx.createStereoPanner();
-      osc.type = "triangle";
+      const gain = ctx.createGain(),
+        pan = ctx.createStereoPanner(),
+        filter = ctx.createBiquadFilter();
       gain.gain.value = 0;
-      osc.connect(gain).connect(pan).connect(this.riding);
-      osc.start();
-      this.loops.push(osc);
-      this.opponents.push({ osc, gain, pan });
+      filter.type = "lowpass";
+      filter.Q.value = 0.5;
+      const engine = new EngineVoice(
+        ctx,
+        filter,
+        this.noiseBuffer,
+        (i + 1) * 0.73,
+      );
+      filter.connect(gain).connect(pan).connect(this.riding);
+      this.opponents.push({ engine, gain, pan, filter });
     }
     await ctx.resume();
     this.enabled = true;
@@ -213,45 +234,69 @@ export class RaceAudio {
     this.riding.gain.setTargetAtTime(active ? 0.65 : 0, t, 0.035);
     if (!b || !active) {
       this.lastBike = null;
+      this.suspensionDetector.reset();
+      this.playerEngine.releaseLimiter(t);
+      this.opponents.forEach((v) => v.engine.releaseLimiter(t));
       return;
     }
     if (this.lastBike !== b) {
+      this.suspensionDetector.reset();
       this.lastGear = b.gear;
       this.lastImpact = b.impactSequence;
       this.wasCrashed = b.crashed;
       this.lastBike = b;
     }
-    const hz = (b.rpm / 60) * (b.build.bike === "Naked" ? 1.5 : 2);
-    this.engine.frequency.setTargetAtTime(hz, t, 0.035);
-    this.harmonic.frequency.setTargetAtTime(hz * 0.5, t, 0.04);
-    this.engineGain.gain.setTargetAtTime(
-      b.crashed ? 0.025 : 0.08 + throttle * 0.12,
+    this.playerEngine.update(
+      {
+        bike: b.build.bike,
+        rpm: b.rpm,
+        redline: b.spec.redline,
+        throttle,
+        shiftTime: b.shiftTime,
+        crashed: b.crashed,
+      },
       t,
-      0.06,
     );
-    this.harmonicGain.gain.setTargetAtTime(0.06 + throttle * 0.09, t, 0.06);
-    this.filter.frequency.setTargetAtTime(
-      450 + b.rpm * 0.1 + throttle * 700,
+    const slip = slipMix(b.crashed ? 0 : b.slip, b.speed),
+      surface = roadSound(!!options.offroad, !!options.wet);
+    this.beds.gain.setTargetAtTime(
+      slip.bedGain,
       t,
-      0.08,
+      slip.bedGain < this.beds.gain.value ? 0.065 : 0.28,
     );
     const air = clamp(b.speed / 75, 0, 1),
       rolling = clamp(b.speed / 45, 0, 1);
-    this.wind.gain.setTargetAtTime(air * air * 0.42, t, 0.12);
-    this.windFilter.frequency.setTargetAtTime(400 + air * 2100, t, 0.15);
-    this.tire.gain.setTargetAtTime(clamp(b.slip * 0.11, 0, 0.17), t, 0.06);
-    this.road.gain.setTargetAtTime(
-      rolling * (options.offroad ? 0.14 : options.wet ? 0.075 : 0.025),
+    const texture =
+      0.96 + Math.sin(t * 0.73) * 0.025 + Math.sin(t * 1.17) * 0.015;
+    this.wind.gain.setTargetAtTime(air * air * 0.13, t, 0.3);
+    this.windFilter.frequency.setTargetAtTime(900 + air * 3500, t, 0.35);
+    this.tire.gain.setTargetAtTime(
+      slip.strength * 0.105,
       t,
-      0.08,
+      slip.strength > 0 ? 0.08 : 0.25,
     );
-    this.scrape.gain.setTargetAtTime(b.crashed ? rolling * 0.24 : 0, t, 0.04);
+    this.road.gain.setTargetAtTime(rolling * surface.level * texture, t, 0.22);
+    this.roadFilter.frequency.setTargetAtTime(surface.cutoff, t, 0.25);
+    this.roadFilter.Q.setTargetAtTime(surface.resonance, t, 0.25);
+    this.scrape.gain.setTargetAtTime(
+      b.crashed ? rolling * 0.15 * texture : 0,
+      t,
+      0.07,
+    );
+    const braking =
+      !b.crashed && b.speed > 8 ? clamp(options.brake ?? 0, 0, 1) : 0;
+    this.brakeNoise.gain.setTargetAtTime(braking * 0.018, t, 0.09);
     this.brake.gain.setTargetAtTime(
-      !b.crashed && b.speed > 8 ? (options.brake ?? 0) * 0.014 : 0,
+      clamp((braking - 0.65) / 0.35, 0, 1) * 0.0045,
       t,
-      0.04,
+      0.12,
     );
-    this.ambience.gain.setTargetAtTime(0.009, t, 0.2);
+    this.squeal.frequency.setTargetAtTime(
+      1800 + clamp(b.speed, 0, 80) * 14,
+      t,
+      0.1,
+    );
+    this.ambience.gain.setTargetAtTime(0.006, t, 0.3);
     if (b.gear !== this.lastGear) {
       this.cue("shift");
       this.lastGear = b.gear;
@@ -263,25 +308,16 @@ export class RaceAudio {
     }
     if (b.crashed && !this.wasCrashed) this.cue("crash", b.crashSpeed / 35);
     this.wasCrashed = b.crashed;
-    if (
-      Math.max(
-        Math.abs(b.frontCompressionVelocity),
-        Math.abs(b.rearCompressionVelocity),
-      ) > 0.16 &&
-      t - this.lastBump > 0.28
-    ) {
-      this.cue("suspension", 0.5);
-      this.lastBump = t;
-    }
-    if (
-      !b.crashed &&
-      b.rpm > b.spec.redline * 0.98 &&
-      throttle > 0.5 &&
-      t - this.lastLimiter > 0.14
-    ) {
-      this.tone(75, 0.05, 0.035, "sawtooth", 50);
-      this.lastLimiter = t;
-    }
+    if (!b.crashed) {
+      const hit = this.suspensionDetector.sample(
+        b.frontCompressionVelocity,
+        b.rearCompressionVelocity,
+        b.frontCompression,
+        b.rearCompression,
+        t,
+      );
+      if (hit) this.cue("suspension", hit.strength, hit.variation);
+    } else this.suspensionDetector.reset();
     const nearest = (options.opponents ?? [])
       .filter((o) => o !== b)
       .map((o) => ({ bike: o, d: Math.hypot(o.x - b.x, o.z - b.z) }))
@@ -301,28 +337,36 @@ export class RaceAudio {
     this.opponents.forEach((voice, i) => {
       const other = nearest[i],
         amount = other ? clamp(1 - other.d / 65, 0, 1) : 0;
-      voice.gain.gain.setTargetAtTime(amount * amount * 0.06, t, 0.08);
+      voice.gain.gain.setTargetAtTime(amount * amount * 0.24, t, 0.12);
       if (other) {
-        voice.osc.frequency.setTargetAtTime(
-          (other.bike.rpm / 60) * 1.8,
+        const o = other.bike;
+        voice.engine.update(
+          {
+            bike: o.build.bike,
+            rpm: o.rpm,
+            redline: o.spec.redline,
+            throttle: clamp(0.25 + o.acceleration * 0.055, 0.08, 0.85),
+            shiftTime: o.shiftTime,
+            crashed: o.crashed,
+          },
           t,
-          0.05,
         );
+        voice.filter.frequency.setTargetAtTime(750 + amount * 4500, t, 0.2);
         voice.pan.pan.setTargetAtTime(
           clamp(
-            ((other.bike.x - b.x) * Math.cos(b.heading) -
-              (other.bike.z - b.z) * Math.sin(b.heading)) /
-              15,
-            -1,
-            1,
+            ((o.x - b.x) * Math.cos(b.heading) -
+              (o.z - b.z) * Math.sin(b.heading)) /
+              18,
+            -0.75,
+            0.75,
           ),
           t,
-          0.1,
+          0.12,
         );
-      }
+      } else voice.engine.releaseLimiter(t);
     });
   }
-  cue(name: SoundCue, strength = 1) {
+  cue(name: SoundCue, strength = 1, variation = 1) {
     if (!this.audible()) return;
     const now = this.ctx!.currentTime;
     if (
@@ -335,19 +379,20 @@ export class RaceAudio {
     const v = clamp(strength, 0.15, 1);
     switch (name) {
       case "impact":
-        this.noise(0.22, 0.26 * v, 350, "lowpass");
-        this.tone(85, 0.24, 0.2 * v, "sine", 35);
+        this.noise(0.18, 0.2 * v, 650, "lowpass");
+        this.tone(95, 0.2, 0.15 * v, "sine", 38);
         break;
       case "crash":
-        this.noise(0.65, 0.22 * v, 2100, "bandpass");
-        this.tone(160, 0.18, 0.09, "triangle", 42);
+        this.noise(0.55, 0.16 * v, 1700, "bandpass");
+        this.tone(140, 0.16, 0.055 * v, "triangle", 45);
         break;
       case "suspension":
-        this.noise(0.09, 0.08 * v, 420, "lowpass");
+        this.noise(0.045 + 0.045 * v, 0.025 * v, 650 * variation, "lowpass");
+        this.tone(115 * variation, 0.065, 0.035 * v, "sine", 70 * variation);
         break;
       case "tool":
-        this.noise(0.07, 0.06, 2400, "bandpass");
-        this.tone(250, 0.045, 0.025, "square", 90);
+        this.noise(0.045, 0.026, 1700, "bandpass");
+        this.tone(190, 0.032, 0.01, "triangle", 110);
         break;
       case "ignition":
         this.noise(0.35, 0.07, 400, "bandpass");
@@ -357,8 +402,8 @@ export class RaceAudio {
         this.tone(110, 0.3, 0.05, "sawtooth", 30);
         break;
       case "shift":
-        this.noise(0.045, 0.07, 900, "bandpass");
-        this.tone(125, 0.055, 0.09, "triangle", 70);
+        this.noise(0.035, 0.045, 1000, "bandpass");
+        this.tone(125, 0.042, 0.032, "triangle", 75);
         break;
       case "countdown":
         this.tone(650, 0.12, 0.1);
@@ -372,31 +417,39 @@ export class RaceAudio {
         break;
       case "best":
       case "finish":
-      case "save":
         [523, 659, 784].forEach((f, i) =>
           this.tone(f, 0.24, 0.065, "triangle", f, i * 0.105),
         );
         break;
+      case "save":
+        this.noise(0.03, 0.023, 1300, "bandpass");
+        this.noise(0.035, 0.018, 850, "bandpass", 0.065);
+        this.tone(170, 0.04, 0.009, "triangle", 110, 0.065);
+        break;
       case "error":
-        this.tone(160, 0.18, 0.06, "triangle", 110);
+        this.tone(155, 0.09, 0.024, "triangle", 95);
+        this.noise(0.065, 0.025, 600, "lowpass");
         break;
       case "recover":
-        this.tone(260, 0.24, 0.06, "sine", 700);
+        this.noise(0.1, 0.025, 700, "lowpass");
+        this.tone(180, 0.065, 0.016, "triangle", 110);
         break;
       case "pause":
-        this.tone(520, 0.15, 0.05, "sine", 330);
+        this.noise(0.045, 0.022, 900, "bandpass");
         break;
       case "resume":
-        this.tone(330, 0.15, 0.05, "sine", 520);
+        this.noise(0.04, 0.024, 1400, "bandpass");
         break;
       case "camera":
-        this.noise(0.04, 0.045, 2600, "highpass");
+        this.noise(0.025, 0.022, 1900, "bandpass");
         break;
       case "confirm":
-        this.tone(740, 0.11, 0.055, "sine", 920);
+        this.noise(0.035, 0.025, 1600, "bandpass");
+        this.tone(210, 0.025, 0.008, "triangle", 150);
         break;
       default:
-        this.tone(420, 0.045, 0.035, "triangle", 550);
+        this.noise(0.025, 0.018, 1400, "bandpass");
+        this.tone(190, 0.02, 0.006, "triangle", 140);
     }
   }
   tick(freq = 700, duration = 0.1, volume = 0.08) {
@@ -415,6 +468,8 @@ export class RaceAudio {
     source: AudioScheduledSourceNode,
     nodes: AudioNode[],
     end: number,
+    start?: number,
+    offset?: number,
   ) {
     this.voices.add(source);
     source.onended = () => {
@@ -422,7 +477,9 @@ export class RaceAudio {
       nodes.forEach((n) => n.disconnect());
       this.voices.delete(source);
     };
-    source.start();
+    if ("buffer" in source)
+      (source as AudioBufferSourceNode).start(start ?? 0, offset ?? 0);
+    else source.start(start ?? 0);
     source.stop(end);
   }
   private tone(
@@ -453,21 +510,30 @@ export class RaceAudio {
     volume: number,
     freq: number,
     type: BiquadFilterType,
+    delay = 0,
   ) {
     if (!this.audible() || this.voices.size >= this.voiceLimit) return;
     const ctx = this.ctx!,
       source = ctx.createBufferSource(),
       g = ctx.createGain(),
       f = ctx.createBiquadFilter(),
-      t = ctx.currentTime;
+      t = ctx.currentTime + delay;
     source.buffer = this.noiseBuffer;
     f.type = type;
     f.frequency.value = freq;
+    g.gain.setValueAtTime(0, ctx.currentTime);
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(volume, t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
     source.connect(f).connect(g).connect(this.master);
-    this.track(source, [f, g], t + duration + 0.02);
+    this.track(
+      source,
+      [f, g],
+      t + duration + 0.02,
+      t,
+      (++this.noiseIndex * 0.137) %
+        Math.max(0.01, this.noiseBuffer.duration - duration),
+    );
   }
   private stopVoices() {
     for (const v of this.voices) {
@@ -489,6 +555,8 @@ export class RaceAudio {
       loop.disconnect();
     }
     this.loops = [];
+    this.playerEngine?.stop();
+    this.opponents.forEach((v) => v.engine.stop());
     this.voices.clear();
     this.opponents = [];
     this.lastBike = null;

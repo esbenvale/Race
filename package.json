@@ -14,7 +14,8 @@
     "test:pages": "node scripts/pages-smoke.mjs",
     "test:graphics": "node scripts/graphics-smoke.mjs",
     "test:visuals": "node scripts/visual-upgrade.mjs",
-    "test:rigs": "node scripts/rigs-audio.mjs"
+    "test:rigs": "node scripts/rigs-audio.mjs",
+    "test:audio": "node scripts/audio-design.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",

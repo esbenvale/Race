@@ -88,6 +88,7 @@ npm run test:pages  # Built dist/ at /Race/, no Vite server; run build first
 npm run test:graphics # Self-contained High/Low rendering browser checks
 npm run test:visuals  # Models, leather PBR, cockpit, mobile parity and wet SSR
 npm run test:rigs     # Articulated rigs, impact particles, actual audio and mute
+npm run test:audio    # Native offline spectra and browser audio/mix regressions
 ```
 
 `test:e2e` uses a Chromium binary distributed through npm, including its Linux runtime libraries. `CHROMIUM_PATH` overrides the browser, `GAME_URL` overrides the dev URL, and `SCREENSHOTS=1` captures screenshots under ignored `.artifacts/`. This suite uses a development-only telemetry hook; it is deliberately absent from production builds. Software WebGL in CI is substantially slower than native GPU rendering.
@@ -191,7 +192,9 @@ src/
 - **Camera-velocity motion blur:** current depth and previous/current view-projection matrices reproject samples with depth rejection. It replaces the old uniform radial smear. Camera cuts reset history, the DOM HUD is never blurred, and strength is adjustable to zero. There are no independent per-object motion vectors.
 - Shadows, volumetrics, particles and motion blur have persistent controls. Low bypasses postprocessing and dynamic shadows and lowers pixel ratio, but keeps the same mesh assets, vegetation placement and terrain LOD distances. Devices without the required floating-point color-target support fall back to Low; Auto also falls back on coarse-pointer devices or sustained low frame rate. Soft contact decals preserve grounding on Low.
 - Damped, look-ahead cameras with dynamic FOV and subtle lean inclination.
-- Web Audio engine harmonics, class-dependent firing cadence and RPM/load filtering, plus road/water/tire/brake/scrape loops, two proximity-panned rival engine voices, suspension/impact/race/UI cues, a master dynamics compressor and a persistent all-channel mute. Event voices are bounded to 24 and disconnect when finished. Audio is synthesized, not sampled from real engines.
+- Local Web Audio with separate harmonic/low-body profiles: a broad Superbike, lighter/brighter Supersport and warmer Naked. Player and two proximity-panned rivals share fixed, cached periodic-wave engine graphs, load-dependent intake/filtering and one 55–85 ms pitch-smoothing stage. These are fictional class identities, **not sampled engines or cylinder-accurate simulations**.
+- Mechanical limiter cuts gate the engine itself with slightly unequal timing; releasing throttle, dropping RPM, shifting, crashing or pausing cancels cuts. Meaningful moving tire slip ducks wind/road/ambient beds smoothly by up to 6 dB, without suppressing the engine, tire cue or event sounds. Asphalt, wet road and gravel have distinct smoothly changing spectral/level targets. Wind is high-passed, and routine braking uses restrained filtered noise rather than a loud constant tone.
+- Suspension knocks use intensity, independent axle rearm/cooldowns and a short merge window instead of repeating while compression velocity stays high. Routine UI is quiet/mechanical, save has a separate double-click, and short musical motifs are reserved for race milestones. A gain-staged 3:1 master compressor and persistent all-channel mute cover every bus. Event voices are bounded to 24 and disconnect when finished.
 - **Heightmaps / tessellation:** deterministic CPU heightfields with road-safe shoulders, circuit-specific relief, slope/altitude vertex coloring, surface detail and 64 terrain LOD tiles. Geometry uses 24/8/4 subdivisions according to distance, scaled to the heightfield resolution (up to 2× on the larger maps), with a matching fine terrain collider. This is adaptive pre-subdivided geometry, not hardware tessellation (which WebGL does not expose).
 - **Instancing / scattering:** seeded vegetation, rocks and wind-animated grass positioned on the heightfield, with slope, water and road exclusion; spatially tiled batches allow frustum culling instead of drawing an entire forest as one giant batch.
 - **Particles:** reusable pools for soft dust, tire smoke and impact sparks, plus 256 fading instanced skid marks. Physics slip/surface/crash/braking state drives emission. Particles are not spawned as disposable meshes.
@@ -203,7 +206,7 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 
 ## Verification
 
-**141 automated tests across 14 test files** cover:
+**148 automated tests across 15 test files** cover:
 
 - Engine/gear behavior, deterministic stepping, countersteering, force-driven cornering.
 - Screen-space left/right travel for keyboard, touch and gamepad at three headings, including the original reversed-steering regression.
@@ -218,6 +221,7 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 - Blended garment weights and closed elbow/knee seams through tuck/steer/lean/crash poses, an open helmet visor aperture, wider rear tire carcasses, ray-tested through-drilled rotors, finite mirrored fairing geometry, and reference-counted photographic rider textures.
 - SI-to-display unit conversions, old/new save sanitization, monotonic speed-camera feedback, stable zero-sensation mode, cockpit instrument framing and bounded front/rear wheel spray.
 - Articulated suspension anchors/travel, spring settling/load response, crash transitions and retained impact speed, constrained crash limbs/terrain contact at 30/60/120 Hz, stopped-impact particle bursts, replayed rig state, old-save mute migration and safe no-audio startup.
+- Engine-profile separation, bounded uneven limiter timing, monotonic slip ducking/low-speed suppression, surface spectra, and suspension intensity/rearm/axle merging/cooldown/top-out behavior.
 - High-speed Rapier guardrail impact containment.
 - A five-bike Rapier AI grid completing a valid race (all five finished without crashes in the deterministic test).
 
@@ -228,5 +232,7 @@ The Chromium browser suite checks WebGL startup, High rendering, real customizat
 `npm run test:visuals` checks all three bike designs and their mechanical parts, eight deforming garment sections, loaded photographic leather color/normal/roughness maps, and identical desktop/touch-emulated model vertex counts. It also checks persisted mph, actual instrument-plane framing, visible gloves/forearms, HDR lighting, SSR pixel readback (not just an enabled flag), wet/dry coat/SSR transitions, spray, fog and grading. `SCREENSHOTS=1 npm run test:visuals` saves garage/model, chase, cockpit, landscape-viewport cockpit and wet-road images in ignored `.artifacts/`. The Pages workflow also runs this check before deployment.
 
 `npm run test:rigs` tests actual Web Audio signal energy for menu and riding sounds, master silence while muted/hidden, M/button/checkbox persistence, transient voice cleanup, slider/bar/hand alignment, a separated crash rider with ground contact, crash camera/recovery, pooled sparks/debris after a stopped impact, and touch-emulated startup with Web Audio disabled. `SCREENSHOTS=1` adds `.artifacts/rigs-crash.png`. It runs before Pages deployment as well.
+
+`npm run test:audio` uses native `OfflineAudioContext` waveforms to compare class spectra at matched firing pitch, then real browser audio to check ambient-only slip ducking, engine-cut limiter/release (including shifts/pause), suspension one-shot integration, surface transitions, subdued UI/save levels, both output-channel sampled peaks with the player/two close rivals/road/brakes/slip and overlapping events at full volume, voice bounds and mute/hidden/zero-volume silence. It stresses loaded, limiter and crash states for every class and writes measurements to ignored `.artifacts/audio-design.json`. The Pages workflow runs it before deployment. These are automated signal checks, not a true-peak guarantee for every possible mix, a human listening assessment, or physical Android speaker/headphone verification.
 
 GitHub Actions runs type checking, production compilation, simulation tests and dependency audit. The Pages workflow additionally tests the exact built files on a strict static server under `/Race/`, checks for missing JS/CSS, starts a race, pauses it, and exercises missing-module and startup-timeout error paths before deploying. The in-game Rider’s Guide includes the controls and basic cornering advice.
