@@ -230,6 +230,7 @@ class Game {
       if (k === "volume") this.audio.volume = value.value;
       this.input.sensitivity = this.save.sensitivity;
       this.graphics.configure(this.save);
+      this.environment?.userData.setWet?.(this.save.wetRoad);
       this.effects.group.visible = this.save.particles;
       if (!this.save.particles) this.effects.clear();
       this.saveProfile();
@@ -414,6 +415,7 @@ class Game {
       this.track = new Track(TRACKS[this.trackIndex]);
       this.environment = createTrackEnvironment(this.track);
       this.graphics.terrain = this.environment.userData.heightfield;
+      this.environment.userData.setWet(this.save.wetRoad);
       this.graphics.scene.add(this.environment);
       this.environment.visible = true;
       this.garage.visible = false;
@@ -660,7 +662,11 @@ class Game {
         this.replayTime += dt;
         if (this.replayTime > this.replay.count / 20) this.replayTime = 0;
         this.replay.apply(this.replayTime, this.bikes);
-        this.models.forEach((m, i) => m.animate(this.bikes[i], 1, 0, dt));
+        this.models.forEach((m, i) => {
+          m.setFirstPerson(false);
+          m.animate(this.bikes[i], 1, 0, dt);
+          m.updateInstruments(this.bikes[i], this.save.speedUnit);
+        });
         this.graphics.raceCamera(this.bikes[0], dt, true);
       } else if (this.running) {
         const pendingShift = this.control.shift;
@@ -676,7 +682,8 @@ class Game {
         const alpha = clamp(this.accumulator / (1 / 120), 0, 1);
         this.models.forEach((m, i) => {
           m.animate(this.bikes[i], alpha, i === 0 ? this.control.brake : 0, dt);
-          m.rider.group.visible = !(i === 0 && this.graphics.cameraMode === 2);
+          m.setFirstPerson(i === 0 && this.graphics.cameraMode === 2);
+          m.updateInstruments(this.bikes[i], this.save.speedUnit);
         });
         this.graphics.raceCamera(this.bikes[0], dt);
         const road = this.track.nearest(this.bikes[0].x, this.bikes[0].z);
@@ -685,6 +692,7 @@ class Game {
             dt,
             this.bikes[0],
             Math.abs(road.distance) > this.track.info.width / 2,
+            this.save.wetRoad,
           );
         this.hudTimer += dt;
         if (this.hudTimer > 0.06 && this.running) {
@@ -704,6 +712,7 @@ class Game {
               track: this.track,
               fps: this.graphics.fps,
               manual: this.save.manual,
+              speedUnit: this.save.speedUnit,
               mode: this.mode,
             },
             this.control.brake > 0.05 ? 0 : this.control.throttle,

@@ -83,22 +83,53 @@ export class Effects {
     this.velocities[j + 2] =
       (r() - 0.5) * (type === 2 ? 7 : 2) -
       Math.cos(bike.heading) * bike.speed * 0.08;
-    this.remaining[i] = type === 2 ? 0.25 + r() * 0.4 : 1.1 + r() * 0.7;
+    if (type === 3) {
+      // Alternate actual front/rear tire contact points and fan droplets out.
+      const front = i % 3 === 0,
+        offset = front ? 0.73 : -0.7;
+      this.positions[j] =
+        bike.x + Math.sin(bike.heading) * offset + (r() - 0.5) * 0.07;
+      this.positions[j + 1] = bike.y + 0.08;
+      this.positions[j + 2] =
+        bike.z + Math.cos(bike.heading) * offset + (r() - 0.5) * 0.07;
+      const fan = (r() - 0.5) * Math.min(6, bike.speed * 0.12);
+      this.velocities[j] =
+        -Math.sin(bike.heading) * bike.speed * 0.17 +
+        Math.cos(bike.heading) * fan;
+      this.velocities[j + 2] =
+        -Math.cos(bike.heading) * bike.speed * 0.17 -
+        Math.sin(bike.heading) * fan;
+      this.velocities[j + 1] = 0.8 + r() * Math.min(3, bike.speed * 0.04);
+    }
+    this.remaining[i] =
+      type === 3
+        ? 0.3 + r() * 0.45
+        : type === 2
+          ? 0.25 + r() * 0.4
+          : 1.1 + r() * 0.7;
     this.kind[i] = type;
     this.life[i] = 1;
-    this.sizes[i] = type === 2 ? 0.06 : 0.18 + r() * 0.22;
+    this.sizes[i] =
+      type === 3 ? 0.035 + r() * 0.06 : type === 2 ? 0.06 : 0.18 + r() * 0.22;
     this.colors.set(
-      type === 2
-        ? [3.5, 1.3 + r() * 0.6, 0.12]
-        : type === 1
-          ? [0.66, 0.68, 0.67]
-          : [0.54, 0.47, 0.34],
+      type === 3
+        ? [0.72, 0.82, 0.89]
+        : type === 2
+          ? [3.5, 1.3 + r() * 0.6, 0.12]
+          : type === 1
+            ? [0.66, 0.68, 0.67]
+            : [0.54, 0.47, 0.34],
       j,
     );
   }
-  update(dt: number, bike: Motorcycle, offroad: boolean) {
+  update(dt: number, bike: Motorcycle, offroad: boolean, wet = false) {
     this.timer += dt;
     this.markTimer += dt;
+    if (wet && !offroad && bike.speed > 3 && this.timer > 0.016) {
+      this.timer = 0;
+      const count = Math.min(8, Math.ceil(bike.speed / 12));
+      for (let n = 0; n < count; n++) this.emit(bike, 3);
+    }
     if (
       bike.speed > 4 &&
       this.timer > 0.018 &&
@@ -110,6 +141,7 @@ export class Effects {
     }
     if (
       !offroad &&
+      !wet &&
       bike.speed > 6 &&
       (bike.slip > 0.2 || bike.acceleration < -7.5) &&
       this.markTimer > 0.035
@@ -145,8 +177,10 @@ export class Effects {
         this.positions[j + axis] += this.velocities[j + axis] * dt;
         this.velocities[j + axis] *= Math.exp(-dt * 0.8);
       }
-      this.velocities[j + 1] += dt * (this.kind[i] === 2 ? -9.81 : 0.3);
-      if (this.kind[i] !== 2) this.sizes[i] += dt * 0.3;
+      this.velocities[j + 1] +=
+        dt * (this.kind[i] === 2 || this.kind[i] === 3 ? -9.81 : 0.3);
+      if (this.kind[i] !== 2)
+        this.sizes[i] += dt * (this.kind[i] === 3 ? 0.09 : 0.3);
     }
     for (let i = 0; i < 256; i++)
       this.markLife[i] = Math.max(0, this.markLife[i] - dt / 24);

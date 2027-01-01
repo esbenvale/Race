@@ -1,4 +1,5 @@
 import * as T from "three";
+import { photoTexture } from "./PhotoMaterials";
 import { WorldStream } from "./WorldStream";
 import { leafCluster, branchingTrunk } from "./Foliage";
 import { seeded } from "../core/math";
@@ -35,9 +36,19 @@ export function createScattering(field: Heightfield, stream?: WorldStream) {
       color: desert ? 0x6b7652 : 0x2f4932,
       roughness: 0.93,
     });
-    const bark = new T.MeshStandardMaterial({ color: 0x514b3e, roughness: 1 });
+    const bark = new T.MeshStandardMaterial({
+      color: 0xc7bbaa,
+      roughness: 0.95,
+      map: photoTexture("nature/bark-color.jpg", queue, true),
+      normalMap: photoTexture("nature/bark-normal.png", queue),
+      normalScale: new T.Vector2(0.65, 0.65),
+    });
     const rocks = new T.MeshStandardMaterial({
-      color: desert ? 0xa57652 : 0x777a70,
+      color: desert ? 0xc8a183 : 0xd5d4cc,
+      map: photoTexture("nature/rock-color.jpg", queue, true),
+      normalMap: photoTexture("nature/rock-normal.jpg", queue),
+      roughnessMap: photoTexture("nature/rock-orm.jpg", queue),
+      normalScale: new T.Vector2(0.8, 0.8),
       roughness: 0.94,
     });
     const grass = new T.MeshStandardMaterial({

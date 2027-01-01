@@ -1,5 +1,8 @@
 import * as T from "three";
-import { ridingCameraPose } from "./RidingCamera";
+import { ColorGradePass } from "./ColorGrade";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { SSRPass } from "three/addons/postprocessing/SSRPass.js";
+import { ridingCameraPose, speedCamera } from "./RidingCamera";
 import type { Heightfield } from "../world/Heightfield";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
@@ -29,7 +32,20 @@ export class Graphics {
   blur: VelocityBlurPass;
   depthCapture: DepthCapturePass;
   volume: VolumetricPass;
-  options = { motionBlur: 0.35, volumetrics: true, shadows: true };
+  options = {
+    motionBlur: 0.35,
+    volumetrics: true,
+    shadows: true,
+    speedSense: 1,
+    wetRoad: true,
+    reflections: true,
+    colorGrade: "Natural",
+  };
+  grade = new ColorGradePass();
+  ssr: SSRPass;
+  hdrSky?: T.DataTexture;
+  hdrEnvironment?: T.WebGLRenderTarget;
+  night = false;
   racing = false;
   groundHeight = 0;
   terrain?: Heightfield;
@@ -88,7 +104,9 @@ export class Graphics {
     });
     this.sun.shadow.camera.updateProjectionMatrix();
     this.sun.shadow.bias = -0.00015;
-    this.sun.shadow.normalBias = 0.035;
+    this.sun.shadow.normalBias = 0.018;
+    this.sun.shadow.radius = 3;
+    this.sun.shadow.blurSamples = 12;
     this.scene.add(this.sun, this.sun.target, this.fill);
     for (const [x, y, z, color, intensity] of [
       [-3, 4, 1, 0xe5ffcc, 22],
@@ -106,14 +124,29 @@ export class Graphics {
         side: T.BackSide,
         depthWrite: false,
         uniforms: {
+          hdrMap: { value: null },
+          hasHDR: { value: false },
           top: { value: new T.Color(0x789dba) },
           bottom: { value: new T.Color(0xdbe4d7) },
           sun: { value: new T.Vector3(-0.43, 0.79, 0.43).normalize() },
         },
         vertexShader:
           "varying vec3 vPos; void main(){vPos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-        fragmentShader:
-          "uniform vec3 top; uniform vec3 bottom; uniform vec3 sun; varying vec3 vPos; void main(){vec3 dir=normalize(vPos);float h=dir.y;float mu=max(dot(dir,sun),0.);vec3 color=mix(bottom,top,pow(max(h,0.),.48));color+=vec3(1.,.77,.43)*pow(mu,28.)*.22+vec3(2.7,2.2,1.4)*pow(mu,1400.);gl_FragColor=vec4(color,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}",
+        fragmentShader: `uniform vec3 top,bottom,sun;uniform sampler2D hdrMap;uniform bool hasHDR;varying vec3 vPos;
+          void main(){vec3 dir=normalize(vPos);float h=dir.y;float mu=max(dot(dir,sun),0.);
+          vec3 color=mix(bottom,top,pow(max(h,0.),.48));
+          color+=vec3(1.,.77,.43)*pow(mu,28.)*.22+vec3(2.7,2.2,1.4)*pow(mu,1400.);
+          if(hasHDR){
+            // Use the real HDR sky above a fog-blended horizon, not photographed
+            // foreground hotels/power lines floating behind this map's mountains.
+            vec3 sampleDir=normalize(vec3(dir.x,max(dir.y,.24),dir.z));
+            vec2 uv=vec2(atan(sampleDir.z,sampleDir.x)*.159154943+.5,asin(clamp(sampleDir.y,-1.,1.))*.318309886+.5);
+            color=mix(bottom,texture2D(hdrMap,uv).rgb*.72,smoothstep(-.025,.25,h));
+          }
+          gl_FragColor=vec4(color,1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          }`,
       }),
     );
     this.scene.add(this.sky);
@@ -135,6 +168,23 @@ export class Graphics {
     this.ao.maxDistance = 0.12;
     this.ao.enabled = false;
     this.composer.addPass(this.ao);
+    this.ssr = new SSRPass({
+      renderer: this.renderer,
+      scene: this.scene,
+      camera: this.camera,
+      width: 512,
+      height: 320,
+      selects: [],
+      groundReflector: null,
+    });
+    this.ssr.resolutionScale = 0.5;
+    this.ssr.maxDistance = 35;
+    this.ssr.thickness = 0.2;
+    this.ssr.opacity = 0.45;
+    this.ssr.blur = true;
+    this.ssr.fresnel = true;
+    this.ssr.enabled = false;
+    this.composer.addPass(this.ssr);
     this.dof = new BokehPass(this.scene, this.camera, {
       focus: 8,
       aperture: 0.000035,
@@ -151,7 +201,23 @@ export class Graphics {
     this.composer.addPass(bloom);
     this.fxaa = new ShaderPass(FXAAShader);
     this.composer.addPass(this.fxaa);
+    this.composer.addPass(this.grade);
     this.composer.addPass(new OutputPass());
+    new HDRLoader().load(
+      `${import.meta.env.BASE_URL}assets/sky/blouberg-sunrise.hdr`,
+      (texture) => {
+        texture.mapping = T.EquirectangularReflectionMapping;
+        this.hdrSky = texture;
+        const generator = new T.PMREMGenerator(this.renderer);
+        this.hdrEnvironment = generator.fromEquirectangular(texture);
+        generator.dispose();
+        this.applyOutdoorLight();
+      },
+      undefined,
+      () => {
+        console.warn("HDR sky unavailable; using the procedural sky fallback.");
+      },
+    );
     this.resize();
     window.addEventListener("resize", () => this.resize());
   }
@@ -184,12 +250,19 @@ export class Graphics {
     });
   }
   configure(
-    options: Pick<SavedData, "motionBlur" | "volumetrics" | "shadows">,
+    options: Pick<SavedData, "motionBlur" | "volumetrics" | "shadows"> &
+      Partial<
+        Pick<SavedData, "speedSense" | "wetRoad" | "reflections" | "colorGrade">
+      >,
   ) {
     this.options = {
       motionBlur: options.motionBlur,
       volumetrics: options.volumetrics,
       shadows: options.shadows,
+      speedSense: options.speedSense ?? this.options.speedSense,
+      wetRoad: options.wetRoad ?? this.options.wetRoad,
+      reflections: options.reflections ?? this.options.reflections,
+      colorGrade: options.colorGrade ?? this.options.colorGrade,
     };
     this.renderer.shadowMap.enabled = !this.low && this.options.shadows;
     this.blur.reset();
@@ -211,6 +284,10 @@ export class Graphics {
   }
   garage() {
     this.racing = false;
+    this.scene.environment = this.env;
+    this.ssr.enabled = false;
+    this.ssr.selects = [];
+    this.grade.uniforms.pace.value = 0;
     Object.assign(this.sun.shadow.camera, {
       left: -5,
       right: 5,
@@ -239,6 +316,8 @@ export class Graphics {
   }
   race(sky: number, night = false) {
     this.racing = true;
+    this.night = night;
+    (this.sky.material as T.ShaderMaterial).uniforms.hasHDR.value = false;
     Object.assign(this.sun.shadow.camera, {
       left: -32,
       right: 32,
@@ -264,6 +343,19 @@ export class Graphics {
     this.sun.intensity = night ? 1.3 : 2.6;
     this.fill.intensity = night ? 0.8 : 0.95;
     this.renderer.toneMappingExposure = night ? 1.2 : 1.0;
+    this.applyOutdoorLight();
+  }
+  applyOutdoorLight() {
+    if (!this.racing || !this.hdrEnvironment || !this.hdrSky) return;
+    this.scene.environment = this.hdrEnvironment.texture;
+    this.scene.environmentIntensity = this.night ? 0.2 : 0.65;
+    if (!this.night) {
+      this.scene.background = null;
+      this.sky.visible = true;
+      const uniforms = (this.sky.material as T.ShaderMaterial).uniforms;
+      uniforms.hdrMap.value = this.hdrSky;
+      uniforms.hasHDR.value = true;
+    }
   }
   garageCamera(dt: number, menu: boolean) {
     const zoom = this.garageZoom * (innerWidth < 700 ? 1.3 : 1);
@@ -315,6 +407,10 @@ export class Graphics {
         b.speed,
         mode,
         b.lean,
+        b.acceleration,
+        this.cinemaTime,
+        this.options.speedSense,
+        b.build.bike === "Naked",
       );
       offset.copy(rig.eye).sub(new T.Vector3(b.x, b.y, b.z));
       target.copy(rig.target);
@@ -348,15 +444,27 @@ export class Graphics {
       );
     }
     this.camera.up.set(0, 1, 0);
+    if (mode === 2) {
+      const roll = b.lean * 0.16 * this.options.speedSense;
+      this.camera.up.addScaledVector(
+        new T.Vector3(-Math.cos(h), 0, Math.sin(h)),
+        Math.sin(roll),
+      );
+    }
     this.camera.lookAt(this.target);
     this.camera.fov = damp(
       this.camera.fov,
-      mode === 2 ? 76 : clamp(55 + b.speed * 0.18, 55, 70),
+      speedCamera(b.speed, mode, this.options.speedSense).fov,
       4,
       dt,
     );
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
+    this.grade.uniforms.pace.value = speedCamera(
+      b.speed,
+      mode,
+      this.options.speedSense,
+    ).pace;
     this.blur.update(
       this.camera,
       dt,
@@ -368,11 +476,36 @@ export class Graphics {
     this.sky.position.set(b.x, 0, b.z);
   }
   draw(dt: number) {
-    this.volume.enabled =
+    this.ssr.enabled =
       this.racing &&
       !this.low &&
-      this.quality === "High" &&
-      this.options.volumetrics;
+      this.options.wetRoad &&
+      this.options.reflections;
+    this.ao.enabled = this.quality === "High" && !this.ssr.enabled;
+    if (this.ssr.enabled) {
+      // Three's SSRPass copies these only on resize; our speed FOV changes every
+      // frame. Stale projection matrices make reflection rays miss the bike.
+      this.ssr.ssrMaterial.uniforms.cameraProjectionMatrix.value.copy(
+        this.camera.projectionMatrix,
+      );
+      this.ssr.ssrMaterial.uniforms.cameraInverseProjectionMatrix.value.copy(
+        this.camera.projectionMatrixInverse,
+      );
+      this.ssr.ssrMaterial.uniforms.cameraNear.value = this.camera.near;
+      this.ssr.ssrMaterial.uniforms.cameraFar.value = this.camera.far;
+      const surfaces: T.Mesh[] = [];
+      this.scene.traverseVisible((o) => {
+        if (o instanceof T.Mesh && o.userData.wetReflector) surfaces.push(o);
+      });
+      this.ssr.selects = surfaces;
+    }
+    this.grade.uniforms.grade.value =
+      this.options.colorGrade === "Neutral"
+        ? 0
+        : this.options.colorGrade === "Cinema"
+          ? 2
+          : 1;
+    this.volume.enabled = this.racing && !this.low && this.options.volumetrics;
     if (this.volume.enabled)
       this.volume.update(
         this.camera,

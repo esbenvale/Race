@@ -2,6 +2,22 @@
 
 A playable single-player WebGL motorcycle racing game, built in the repository root with **Three.js, TypeScript, Rapier 3D, and Vite**. Original procedural motorcycles, skeletal riders, circuits, textures, garage, and synthesized audio are included as source; no paid assets, accounts, API keys, or external asset services are needed.
 
+## v1.4.0 — speed feedback, rider-eye cockpit and wet PBR rendering
+
+- **Speed sensation:** progressive 56–79° chase / 70–90° rider-eye field of view, closer/lower chase framing at speed, gentle acceleration/braking load movement, millimetre-scale high-speed vibration, camera-velocity blur, and stronger velocity-dependent wind audio. The central road stays readable; the Speed sensation slider removes extra velocity/load movement at zero. Physics speed and steering are not faked to create the effect.
+- **First person:** an eye position behind the bars instead of on the windscreen, visible forearms/gloves, tank, steering bars and a correctly facing live instrument display. Speed, unit, gear and RPM update on the actual 3D dashboard. Only obstructing head/torso/upper-arm geometry is hidden in rider view; other views restore the complete rider. Gentle partial horizon roll follows the lean without rolling the camera as far as the motorcycle.
+- **Distinct models:** Superbike has wide aero bodywork, large winglets and twin blade LEDs; Supersport has a narrow fairing/tank, raised pointed tail and single projector; Naked has an exposed tubular frame, round headlamp, wider raised bars and short screen. These are different procedural meshes, not paint-only or uniform-scale variants. The same designs are used on PC/mobile.
+- **Units:** settings offer **km/h, mph, m/s and knots**. Preferences persist and both the HUD and 3D instruments use the selected unit; simulation/replays remain in SI units.
+- **Photo PBR:** local 1K Poly Haven Asphalt 02 color/roughness maps, a subtle bump approximation, photographic bark color/normal maps and rock color/normal/roughness maps. Maps are requested when the corresponding nearby scenery is needed and pooled by the existing streamer. Attribution/provenance is in [`public/assets/CREDITS.md`](public/assets/CREDITS.md) and linked in Settings.
+- **Real HDRI:** Blouberg Sunrise 2 radiance HDR drives daylight sky and PMREM image-based lighting. The rendered horizon blends into scene fog so photographed foreground buildings do not float behind the mountains. Night retains its dark sky with dimmed HDR illumination. The procedural sky remains a network-failure fallback.
+- **Grounding / finish:** soft PCF shadow filtering and the existing contact-shadow layer, physical clear-coat paint with distinct matte/gloss/metallic/pearl finishes, and a wet dielectric coat on asphalt.
+- **Wet road reflections:** Three.js screen-space ray-marched reflections are restricted to resident road surfaces. Rays use the current speed-FOV projection every frame. Screen-space hits can reflect the visible bike and scene; off-screen/occluded objects cannot be reflected by SSR and use environment lighting instead. Wet surface and SSR toggles are independent.
+- **Spray / atmosphere / grade:** bounded particles from front/rear tire contact points when the road is wet; depth-aware ray-marched height fog (available in Auto/High rather than High only); selectable Natural/Cinema/Neutral linear-light color grading before the output transform. Wet surface/spray are visual effects, not calibrated wet-tire or rainfall physics.
+
+**Important unfinished request:** the rock/tree **meshes are not photoscans**. They remain procedural meshes with photographic PBR textures. No unlicensed scanned models or invented scan provenance are shipped. Genuine licensed photogrammetry rock/tree geometry is still outstanding.
+
+Near-player factories, speed look-ahead, residency limits and disposal remain in place. Low quality retains the same mesh/texture assets but bypasses SSR, volumetric postprocessing, grading and dynamic shadows. Heavy effects are optional; no physical-device performance or photorealism claim is made.
+
 ## v1.3.0 — near-player streaming, steering/camera and terrain correction
 
 This correction prioritizes the reported playability failures rather than adding more postprocessing. The homepage badge identifies **v1.3.0** after it is built and deployed.
@@ -156,11 +172,11 @@ src/
 
 ### Scope and fidelity
 
-This is a complete local race loop and garage, but **not a photorealistic commercial racing simulator**. Geometry is original procedural art. Motorcycle dynamics are deliberately tractable approximations, not an experimentally calibrated tire/chassis model. Rider animation is procedural rather than a production character pipeline. There is no multiplayer, damage deformation, full ragdoll, wet-weather simulation, SSR, multiple-scattering volumetric light transport, per-object velocity-buffer motion blur, compressed KTX asset pipeline, sampled audio library, or persistent ghost racing. Large external textures are unnecessary here; small road/number/label/contact textures are generated at runtime. Environmental sound is represented by synthesized wind; there is no geographically recorded ambience. No online service or separate project is referenced or modified.
+This is a complete local race loop and garage, but **not a photorealistic commercial racing simulator**. Geometry is original procedural art. Motorcycle dynamics are deliberately tractable approximations, not an experimentally calibrated tire/chassis model. Rider animation is procedural rather than a production character pipeline. There is no multiplayer, damage deformation, full ragdoll, physically calibrated wet-weather simulation, multiple-scattering volumetric light transport, per-object velocity-buffer motion blur, compressed KTX asset pipeline, sampled audio library, or persistent ghost racing. Local attributed photographic PBR textures and a 1K HDR are included; number/label/contact and micro-surface textures are generated at runtime. Environmental sound is represented by synthesized wind; there is no geographically recorded ambience. No online service or separate project is referenced or modified.
 
 ## Verification
 
-**96 automated tests** cover:
+**106 automated tests** cover:
 
 - Engine/gear behavior, deterministic stepping, countersteering, force-driven cornering.
 - Screen-space left/right travel for keyboard, touch and gamepad at three headings, including the original reversed-steering regression.
@@ -171,11 +187,14 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 - Configuration sanitization, sequential checkpoints, invalid/reverse/shortcut laps, timing, ranking and replay restoration.
 - Two valid AI laps on **every** circuit with no solo crashes.
 - Lazy generation, per-frame limits, speed look-ahead, bounded residency, shared resource lifetime, return-trip determinism and identical low/high foliage data.
+- SI-to-display unit conversions, old/new save sanitization, monotonic speed-camera feedback, stable zero-sensation mode, cockpit instrument framing and bounded front/rear wheel spray.
 - High-speed Rapier guardrail impact containment.
 - A five-bike Rapier AI grid completing a valid race (all five finished without crashes in the deterministic test).
 
 The Chromium browser suite checks WebGL startup, High rendering, real customization, performance tuning, saved builds, race movement/opponents, pause/settings, results/replays, persistence after reload, landscape touch press/cancel/release and browser error capture. It is desktop/touch-emulated verification, not a replacement for physical Android device testing or human handling evaluation.
 
 `npm run test:graphics` starts and closes its own Vite test server, renders the complete High pipeline, reads back the captured scene-depth buffer, and checks the live skeleton, only nearby LOD tiles, local instances and particle emission. It then tests Low fallback without geometry substitutions, bounded streaming, movement to a distant map section, eviction/regeneration, garage cleanup, and individual effects disabled, the homepage version badge, actual keyboard/touch travel, full-game moving-camera cornering, real off-road bike/camera support, and startup/rendering of the city and all three endurance circuits, capturing browser/WebGL errors. Set `SCREENSHOTS=1` to capture `.artifacts/graphics-high.png`. The Pages workflow runs it before deployment.
+
+`npm run test:visuals` runs the v1.4 browser regression: all three model geometries, persisted mph, actual instrument-plane framing, visible gloves/forearms, loaded photo maps/HDR lighting, SSR pixel readback (not just an enabled flag), wet/dry coat/SSR transitions, spray, fog and grading. `SCREENSHOTS=1 npm run test:visuals` saves model, cockpit and wet-road images in ignored `.artifacts/`. The Pages workflow also runs this check before deployment.
 
 GitHub Actions runs type checking, production compilation, simulation tests and dependency audit. The Pages workflow additionally tests the exact built files on a strict static server under `/Race/`, checks for missing JS/CSS, starts a race, pauses it, and exercises missing-module and startup-timeout error paths before deploying. The in-game Rider’s Guide includes the controls and basic cornering advice.

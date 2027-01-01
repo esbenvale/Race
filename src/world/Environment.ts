@@ -1,11 +1,11 @@
 import * as T from "three";
+import { asphaltMaterial } from "./PhotoMaterials";
 import { WorldStream } from "./WorldStream";
 import { Track } from "./Track";
 import { Heightfield } from "./Heightfield";
 import { createUrbanGeometry } from "./UrbanGeometry";
 import { createCircuitDetails } from "./CircuitDetails";
 import { createScattering } from "./Scattering";
-import { seeded } from "../core/math";
 import { box, material, cylinder } from "../vehicle/Model";
 const dummy = new T.Object3D();
 function instances(
@@ -47,27 +47,6 @@ function instances(
       },
     );
   }
-}
-function roadTexture() {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext("2d")!;
-  const img = ctx.createImageData(256, 256),
-    rng = seeded(8);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const v = 72 + rng() * 9 + (rng() > 0.98 ? 8 : 0);
-    img.data[i] = v;
-    img.data[i + 1] = v + 2;
-    img.data[i + 2] = v + 3;
-    img.data[i + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = new T.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  tex.colorSpace = T.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
 }
 function ribbon(
   track: Track,
@@ -119,26 +98,9 @@ export function createTrackEnvironment(track: Track) {
     createScattering(heightfield, stream),
     createCircuitDetails(track, heightfield, stream),
   );
-  const asphaltTexture = roadTexture();
-  const asphalt = new T.MeshStandardMaterial({
-    map: asphaltTexture,
-    bumpMap: asphaltTexture,
-    bumpScale: 0.035,
-    roughness: 0.96,
-    metalness: 0.03,
-  });
-  // Continuous lane wear and fine aggregate, rather than oversized gravel pixels.
-  asphalt.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <map_fragment>",
-      `#include <map_fragment>
-      float roadX = vMapUv.x * 3.;
-      float tyreWear = exp(-pow((roadX - 1.25) / .9, 2.)) + exp(-pow((roadX + 1.25) / .9, 2.));
-      float resurfacing = smoothstep(.91, .99, sin(vMapUv.y * .17) * sin(vMapUv.y * .043));
-      diffuseColor.rgb *= 1. - tyreWear * .09 - resurfacing * .07;
-    `,
-    );
-  };
+  const roadSurface = asphaltMaterial(stream),
+    asphalt = roadSurface.material;
+  group.userData.setWet = roadSurface.setWet;
   // Gravel drainage strips between painted edges and barriers.
   const gravel = material(
     track.info.biome === "desert" ? 0xb09c7d : 0x85877b,
@@ -183,6 +145,9 @@ export function createTrackEnvironment(track: Track) {
       ) => section.add(ribbon(track, inner, outer, mat, raise, start, end));
       strip(-edge - 4, edge + 4, groundMat, -0.08);
       strip(-edge, edge, asphalt, 0.015);
+      const road = section.children[section.children.length - 1];
+      road.userData.wetReflector = true;
+      road.name = "PBR asphalt section";
       for (const side of [-1, 1]) {
         strip(side * (edge + 0.8), side * (edge + 2.3), gravel, -0.018);
         strip(side * (edge - 0.13), side * (edge - 0.29), white, 0.026);

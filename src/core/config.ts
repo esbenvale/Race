@@ -1,3 +1,4 @@
+import { SPEED_UNITS, type SpeedUnit } from "./units";
 import { clamp } from "./math";
 export type Mode =
   "Quick Race" | "Championship" | "Time Trial" | "Practice" | "Free Ride";
@@ -123,6 +124,11 @@ export interface SavedData {
   volumetrics: boolean;
   shadows: boolean;
   particles: boolean;
+  speedUnit: SpeedUnit;
+  speedSense: number;
+  wetRoad: boolean;
+  reflections: boolean;
+  colorGrade: "Natural" | "Cinema" | "Neutral";
 }
 export function cleanBuild(raw: Partial<Build>): Build {
   const b = { ...DEFAULT_BUILD };
@@ -182,6 +188,11 @@ export function loadSave(): SavedData {
     volumetrics: true,
     shadows: true,
     particles: true,
+    speedUnit: "km/h",
+    speedSense: 1,
+    wetRoad: true,
+    reflections: true,
+    colorGrade: "Natural",
   };
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
@@ -200,12 +211,23 @@ export function loadSave(): SavedData {
         ? s.quality
         : "Auto";
       fresh.manual = !!s.manual;
+      if (SPEED_UNITS.includes(s.speedUnit)) fresh.speedUnit = s.speedUnit;
+      if (["Natural", "Cinema", "Neutral"].includes(s.colorGrade))
+        fresh.colorGrade = s.colorGrade;
+      if (typeof s.speedSense === "number" && Number.isFinite(s.speedSense))
+        fresh.speedSense = clamp(s.speedSense, 0, 1);
       fresh.handling = s.handling === "Simulation" ? "Simulation" : "Assisted";
       if (typeof s.sensitivity === "number" && Number.isFinite(s.sensitivity))
         fresh.sensitivity = clamp(s.sensitivity, 0.5, 1.5);
       if (typeof s.motionBlur === "number" && Number.isFinite(s.motionBlur))
         fresh.motionBlur = clamp(s.motionBlur, 0, 1);
-      for (const key of ["volumetrics", "shadows", "particles"] as const)
+      for (const key of [
+        "volumetrics",
+        "shadows",
+        "particles",
+        "wetRoad",
+        "reflections",
+      ] as const)
         if (typeof s[key] === "boolean") fresh[key] = s[key];
     }
   } catch {
