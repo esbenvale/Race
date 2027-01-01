@@ -4,6 +4,7 @@ import type { RoadPoint } from "../world/Track";
 export interface Controls {
   throttle: number;
   brake: number;
+  /** Rider-relative: negative = left, positive = right (+Z-forward model). */
   steer: number;
   shift: number;
   tuck: boolean;
@@ -23,6 +24,10 @@ export class Motorcycle {
   heading = 0;
   speed = 0;
   sideSpeed = 0;
+  oversteer = 0;
+  counterSteer = 0;
+  frontLoad = 0;
+  rearLoad = 0;
   lean = 0;
   leanVelocity = 0;
   steering = 0;
@@ -57,7 +62,7 @@ export class Motorcycle {
     this.frontCompression = this.rearCompression = 0.04;
     this.recoveryTime = 0;
     this.recoveryLean = 0;
-    this.sideSpeed = 0;
+    this.sideSpeed = this.oversteer = this.counterSteer = 0;
     this.lean = 0;
     this.leanVelocity = 0;
     this.pitch = 0;
@@ -143,8 +148,12 @@ export class Motorcycle {
       ? Math.min(1.02, Math.atan(grip * 0.86))
       : 1.02;
     const desiredLean =
-      -clamp(input.steer, -1, 1) * clamp(v / 8, 0, 1) * maxLean;
-    const rollFrequency = 7.8 / Math.sqrt(1 + v * 0.012);
+      clamp(input.steer, -1, 1) * clamp(v / 8, 0, 1) * maxLean;
+    const rollFrequency =
+      (Math.abs(desiredLean) < Math.abs(this.lean) ||
+      desiredLean * this.lean < 0
+        ? 11
+        : 8.7) / Math.sqrt(1 + v * 0.012);
     const rollAccel =
       (desiredLean - this.lean) * rollFrequency ** 2 -
       this.leanVelocity * rollFrequency * 1.95;
@@ -154,9 +163,10 @@ export class Motorcycle {
       (s.wheelbase * g * Math.tan(-this.lean)) / Math.max(12, v * v),
     );
     const counter = this.leanVelocity * 0.065 * clamp(v / 8, 0, 1);
+    this.counterSteer = counter;
     this.steering = damp(
       this.steering,
-      v < 4 ? input.steer * 0.38 : geometricSteer + counter,
+      v < 4 ? -input.steer * 0.38 : geometricSteer + counter,
       16,
       dt,
     );
@@ -208,11 +218,28 @@ export class Motorcycle {
     );
     this.acceleration = clamp(longDemand, -frictionLimit, frictionLimit);
     this.speed = clamp(this.speed + this.acceleration * dt, 0, 105);
+    // Rear saturation produces bounded power/braking oversteer only outside
+    // the grip budget. Ordinary cornering has ZERO artificial lateral drift.
+    const rearSaturation =
+      Math.max(0, utilization - 1) * (brake > 0.1 ? 0.35 : throttle);
+    this.oversteer = damp(
+      this.oversteer,
+      input.assisted ? 0 : clamp(rearSaturation, 0, 0.5),
+      8,
+      dt,
+    );
     const yawRate =
       v > 1 ? lateral / Math.max(v, 3) : (this.steering * v) / s.wheelbase;
-    this.heading = wrapAngle(this.heading + yawRate * dt);
-    const slipTarget = (lateralDemand - lateral) * 0.16;
-    this.sideSpeed = damp(this.sideSpeed, slipTarget, 4, dt);
+    this.heading = wrapAngle(
+      this.heading + yawRate * (1 + this.oversteer * 0.25) * dt,
+    );
+    const slipTarget = input.assisted ? 0 : (lateral - lateralDemand) * 0.12;
+    this.sideSpeed = damp(
+      this.sideSpeed,
+      clamp(slipTarget, -2.2, 2.2),
+      input.assisted ? 18 : 8,
+      dt,
+    );
     this.x +=
       (Math.sin(this.heading) * this.speed +
         Math.cos(this.heading) * this.sideSpeed) *
@@ -227,6 +254,8 @@ export class Motorcycle {
     const transfer = (this.acceleration * s.mass * 0.58) / s.wheelbase;
     const frontLoad = s.mass * g * 0.49 - transfer,
       rearLoad = s.mass * g * 0.51 + transfer;
+    this.frontLoad = Math.max(0, frontLoad);
+    this.rearLoad = Math.max(0, rearLoad);
     this.frontCompression = damp(
       this.frontCompression,
       clamp(frontLoad / s.spring, 0, 0.13),

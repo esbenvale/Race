@@ -1,6 +1,8 @@
 import * as T from "three";
+import { WorldStream } from "./WorldStream";
 import { Track } from "./Track";
 import { Heightfield } from "./Heightfield";
+import { createUrbanGeometry } from "./UrbanGeometry";
 import { createCircuitDetails } from "./CircuitDetails";
 import { createScattering } from "./Scattering";
 import { seeded } from "../core/math";
@@ -11,20 +13,40 @@ function instances(
   mat: T.Material,
   transforms: { p: T.Vector3; s: T.Vector3; r?: number }[],
   group: T.Group,
+  stream: WorldStream,
 ) {
-  const mesh = new T.InstancedMesh(geo, mat, transforms.length);
-  transforms.forEach((t, i) => {
-    dummy.position.copy(t.p);
-    dummy.scale.copy(t.s);
-    dummy.rotation.set(0, t.r || 0, 0);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
-  });
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.computeBoundingSphere();
-  group.add(mesh);
-  return mesh;
+  stream.retain(geo);
+  stream.retain(mat);
+  const tiles = new Map<string, typeof transforms>();
+  for (const t of transforms) {
+    const key = `${Math.floor(t.p.x / 120)}:${Math.floor(t.p.z / 120)}`;
+    if (!tiles.has(key)) tiles.set(key, []);
+    tiles.get(key)!.push(t);
+  }
+  for (const [key, list] of tiles) {
+    const [tx, tz] = key.split(":").map(Number);
+    stream.add(
+      `furniture:${geo.uuid}:${mat.uuid}:${key}`,
+      group,
+      (tx + 0.5) * 120,
+      (tz + 0.5) * 120,
+      90,
+      () => {
+        const mesh = new T.InstancedMesh(geo, mat, list.length);
+        list.forEach((t, i) => {
+          dummy.position.copy(t.p);
+          dummy.scale.copy(t.s);
+          dummy.rotation.set(0, t.r || 0, 0);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+        });
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.computeBoundingSphere();
+        return mesh;
+      },
+    );
+  }
 }
 function roadTexture() {
   const c = document.createElement("canvas");
@@ -53,12 +75,14 @@ function ribbon(
   outer: number,
   mat: T.Material,
   raise = 0,
+  start = 0,
+  end = track.count,
 ) {
   if (inner > outer) [inner, outer] = [outer, inner];
   const v: number[] = [],
     uv: number[] = [],
     idx: number[] = [];
-  for (let i = 0; i <= track.count; i++) {
+  for (let i = start; i <= end; i++) {
     const p = track.samples[i % track.count];
     for (const side of [inner, outer]) {
       v.push(
@@ -69,7 +93,7 @@ function ribbon(
       uv.push(side / 3, ((i / track.count) * track.length) / 3);
     }
   }
-  for (let i = 0; i < track.count; i++) {
+  for (let i = 0; i < end - start; i++) {
     const a = i * 2;
     idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
   }
@@ -84,26 +108,16 @@ function ribbon(
 }
 export function createTrackEnvironment(track: Track) {
   const group = new T.Group(),
-    rng = seeded(112),
     night = track.info.id === "metro",
-    coast = track.info.id === "coastal",
-    mountain = track.info.id === "alpine";
+    coast = track.info.id === "coastal";
+  const stream = new WorldStream(group);
   const groundMat = material(track.info.ground, 0, 0.95);
   const heightfield = new Heightfield(track);
   group.userData.heightfield = heightfield;
   group.add(
-    heightfield.createMesh(),
-    createScattering(heightfield),
-    createCircuitDetails(track, heightfield),
-  );
-  group.add(
-    ribbon(
-      track,
-      -track.info.width / 2 - 4,
-      track.info.width / 2 + 4,
-      groundMat,
-      -0.08,
-    ),
+    heightfield.createMesh(stream),
+    createScattering(heightfield, stream),
+    createCircuitDetails(track, heightfield, stream),
   );
   const asphaltTexture = roadTexture();
   const asphalt = new T.MeshStandardMaterial({
@@ -125,34 +139,58 @@ export function createTrackEnvironment(track: Track) {
     `,
     );
   };
-  group.add(
-    ribbon(track, -track.info.width / 2, track.info.width / 2, asphalt, 0.015),
-  );
   // Gravel drainage strips between painted edges and barriers.
   const gravel = material(
     track.info.biome === "desert" ? 0xb09c7d : 0x85877b,
     0,
     0.99,
   );
-  for (const side of [-1, 1])
-    group.add(
-      ribbon(
-        track,
-        side * (track.info.width / 2 + 0.8),
-        side * (track.info.width / 2 + 2.3),
-        gravel,
-        -0.018,
-      ),
-    );
   const white = material(0xe7e6d8, 0.02, 0.8),
     red = material(0xc85c48, 0.05, 0.6),
     rail = material(0x9ca6a4, 0.6, 0.48),
     dark = material(0x303c39, 0.5, 0.6);
-  for (const s of [-1, 1]) {
-    const edge = track.info.width / 2;
-    group.add(
-      ribbon(track, s * (edge - 0.13), s * (edge - 0.29), white, 0.026),
-    );
+  const sidewalk = material(0x606969, 0, 0.83);
+  for (const mat of [
+    groundMat,
+    asphalt,
+    gravel,
+    white,
+    red,
+    rail,
+    dark,
+    sidewalk,
+  ])
+    stream.retain(mat);
+  // Continuous gameplay/height data is cheap and always resident. Road render
+  // geometry is generated in short local sections, just like the scenery.
+  for (let start = 0; start < track.count; start += 96) {
+    const end = Math.min(track.count, start + 96),
+      center = track.samples[Math.floor((start + end) / 2)].position;
+    let radius = 0;
+    for (let i = start; i <= end; i++)
+      radius = Math.max(
+        radius,
+        center.distanceTo(track.samples[i % track.count].position),
+      );
+    stream.add(`road:${start}`, group, center.x, center.z, radius, () => {
+      const section = new T.Group(),
+        edge = track.info.width / 2;
+      const strip = (
+        inner: number,
+        outer: number,
+        mat: T.Material,
+        raise: number,
+      ) => section.add(ribbon(track, inner, outer, mat, raise, start, end));
+      strip(-edge - 4, edge + 4, groundMat, -0.08);
+      strip(-edge, edge, asphalt, 0.015);
+      for (const side of [-1, 1]) {
+        strip(side * (edge + 0.8), side * (edge + 2.3), gravel, -0.018);
+        strip(side * (edge - 0.13), side * (edge - 0.29), white, 0.026);
+        if (night)
+          strip(side * (edge + 3.5), side * (edge + 9), sidewalk, 0.13);
+      }
+      return section;
+    });
   }
   const curbsA: Parameters<typeof instances>[2] = [],
     curbsB: Parameters<typeof instances>[2] = [],
@@ -194,10 +232,10 @@ export function createTrackEnvironment(track: Track) {
         });
     }
   }
-  instances(new T.BoxGeometry(), white, curbsA, group);
-  instances(new T.BoxGeometry(), red, curbsB, group);
-  instances(new T.BoxGeometry(), rail, rails, group);
-  instances(new T.BoxGeometry(), dark, posts, group);
+  instances(new T.BoxGeometry(), white, curbsA, group, stream);
+  instances(new T.BoxGeometry(), red, curbsB, group, stream);
+  instances(new T.BoxGeometry(), rail, rails, group, stream);
+  instances(new T.BoxGeometry(), dark, posts, group, stream);
   const standMat = material(0x9aa4a1, 0.3, 0.65),
     seatMat = material(0x536960, 0.1, 0.65);
   for (let s = 0; s < 4; s++) {
@@ -207,10 +245,30 @@ export function createTrackEnvironment(track: Track) {
       .copy(p.position)
       .addScaledVector(p.normal, -(track.info.width / 2 + 13));
     stand.rotation.y = Math.atan2(p.tangent.x, p.tangent.z);
-    for (let row = 0; row < 6; row++)
-      stand.add(box(1.8, 0.45, 22, standMat, -row * 1.3, row * 0.65, 0));
-    stand.add(box(11, 0.2, 24, material(0xd2d2be, 0.35, 0.55), -3.2, 5.9, 0));
-    for (const z of [-10, 10]) stand.add(box(0.15, 6, 0.15, dark, -7, 3, z));
+    stream.retain(standMat);
+    stream.retain(dark);
+    stream.add(
+      `grandstand:${s}`,
+      group,
+      stand.position.x,
+      stand.position.z,
+      25,
+      () => {
+        const structure = new T.Group();
+        structure.position.copy(stand.position);
+        structure.rotation.copy(stand.rotation);
+        for (let row = 0; row < 6; row++)
+          structure.add(
+            box(1.8, 0.45, 22, standMat, -row * 1.3, row * 0.65, 0),
+          );
+        structure.add(
+          box(11, 0.2, 24, material(0xd2d2be, 0.35, 0.55), -3.2, 5.9, 0),
+        );
+        for (const z of [-10, 10])
+          structure.add(box(0.15, 6, 0.15, dark, -7, 3, z));
+        return structure;
+      },
+    );
     for (let i = 0; i < 90; i++) {
       const row = i % 6,
         z = (Math.floor(i / 6) - 7) * 1.35;
@@ -219,9 +277,14 @@ export function createTrackEnvironment(track: Track) {
         .add(stand.position);
       spectators.push({ p: local, s: new T.Vector3(0.35, 0.75, 0.35) });
     }
-    group.add(stand);
   }
-  instances(new T.CapsuleGeometry(0.3, 0.5, 3, 5), seatMat, spectators, group);
+  instances(
+    new T.CapsuleGeometry(0.3, 0.5, 3, 5),
+    seatMat,
+    spectators,
+    group,
+    stream,
+  );
   // Start / finish gantry, grid boxes, pit structures.
   const start = track.at(0),
     gantry = new T.Group();
@@ -292,41 +355,7 @@ export function createTrackEnvironment(track: Track) {
     water.position.set(1200, -18, 0);
     group.add(water);
   }
-  if (night) {
-    for (let i = 0; i < 100; i++) {
-      const p = track.at(rng()),
-        side = rng() > 0.5 ? 1 : -1;
-      const h = 12 + rng() * 70;
-      const b = box(
-        12 + rng() * 15,
-        h,
-        12 + rng() * 18,
-        material(
-          new T.Color().setHSL(0.55, 0.09, 0.18 + rng() * 0.1),
-          0.3,
-          0.7,
-        ),
-        p.position.x + p.normal.x * side * (35 + rng() * 130),
-        p.position.y + h / 2 - 1,
-        p.position.z + p.normal.z * side * (35 + rng() * 130),
-      );
-      group.add(b);
-      const stripe = box(
-        0.2,
-        h * 0.8,
-        0.15,
-        new T.MeshStandardMaterial({
-          color: 0xff9980,
-          emissive: 0xff7766,
-          emissiveIntensity: 2,
-        }),
-        b.position.x + 6,
-        b.position.y,
-        b.position.z - 8,
-      );
-      group.add(stripe);
-    }
-  }
+  if (night) group.add(createUrbanGeometry(track, heightfield, stream));
   return group;
 }
 export function createGarage() {
@@ -396,6 +425,10 @@ export function createGarage() {
   return group;
 }
 export function disposeGroup(g: T.Group) {
+  if (g.userData.stream instanceof WorldStream) {
+    g.userData.stream.dispose();
+    return;
+  }
   const geometries = new Set<T.BufferGeometry>(),
     materials = new Set<T.Material>(),
     textures = new Set<T.Texture>();

@@ -82,6 +82,6 @@ export class RacerAI {
     );
     const brake = Math.min(clamp(-err * 0.24, 0, 0.95), budget / b.spec.brake);
     this.stuck = v < 1 ? this.stuck + dt : 0;
-    return { throttle, brake, steer, shift: 0, tuck: v > 40 };
+    return { throttle, brake, steer: -steer, shift: 0, tuck: v > 40 };
   }
 }

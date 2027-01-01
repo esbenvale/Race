@@ -129,10 +129,7 @@ export class Input {
     } else this.buttonEdges.clear();
     const filtered = this.filter.update(
       dt,
-      // Bikes face local +Z. From the rear camera, screen-right is local -X,
-      // while positive physics steering increases heading toward local +X.
-      // Convert human controls here only; AI/replay stay in world convention.
-      -steer,
+      steer, // Rider-relative: negative = left, positive = right on every device.
       throttle,
       brake,
       this.sensitivity,

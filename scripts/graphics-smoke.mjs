@@ -151,6 +151,154 @@ try {
   console.log(
     "PASS actual keyboard/touch left and right move toward the correct screen edge",
   );
+  // Exercise Game.fixedStep + Rapier + the LIVE following camera, not just
+  // a detached Motorcycle against a frozen camera.
+  for (const mode of [0, 1, 2])
+    for (const side of ["left", "right"]) {
+      await page.evaluate((mode) => {
+        const g = window.__RACE__,
+          b = g.bikes[0],
+          p = g.track.at(0);
+        g.input.clear();
+        g.countdown = -1;
+        g.running = false;
+        b.reset(
+          p.position.x,
+          p.position.y,
+          p.position.z,
+          Math.atan2(p.tangent.x, p.tangent.z),
+        );
+        b.speed = 22;
+        g.graphics.cameraMode = mode;
+        g.graphics.cameraHeadingReady = false;
+      }, mode);
+      await page.keyboard.down(side === "left" ? "ArrowLeft" : "ArrowRight");
+      const moving = await page.evaluate(() => {
+        const g = window.__RACE__,
+          b = g.bikes[0];
+        let peakSlide = 0,
+          leanProjection = 0,
+          futureProjection = 0,
+          centerProjection = 0;
+        for (let frame = 0; frame < 60; frame++) {
+          g.control = { ...g.input.sample(1 / 60), assisted: true };
+          g.fixedStep(1 / 120);
+          g.fixedStep(1 / 120);
+          g.models[0].animate(b, 1, 0, 1 / 60);
+          g.graphics.raceCamera(b, 1 / 60);
+          peakSlide = Math.max(peakSlide, Math.abs(b.sideSpeed));
+        }
+        const camera = g.graphics.camera,
+          pos = camera.position.clone().set(b.x, b.y, b.z);
+        const model = g.models[0];
+        model.root.updateMatrixWorld(true);
+        const center = model.leanGroup.localToWorld(
+          pos.clone().set(0, 0.33, 0),
+        );
+        const torsoTop = model.leanGroup.localToWorld(
+          pos.clone().set(0, 1.3, 0),
+        );
+        const path = pos
+          .clone()
+          .add(
+            camera.position
+              .clone()
+              .set(Math.sin(b.heading) * 8, 1, Math.cos(b.heading) * 8),
+          );
+        // Camera-heading reference ray: remains valid even when the body is
+        // behind the eye in rider/cockpit mode.
+        const neutral = pos
+          .clone()
+          .add(
+            camera.position
+              .clone()
+              .set(
+                Math.sin(g.graphics.cameraHeading) * 8,
+                1,
+                Math.cos(g.graphics.cameraHeading) * 8,
+              ),
+          );
+        return {
+          peakSlide,
+          lean: torsoTop.project(camera).x - center.project(camera).x,
+          path: path.project(camera).x - neutral.project(camera).x,
+          crashed: b.crashed,
+        };
+      });
+      await page.keyboard.up(side === "left" ? "ArrowLeft" : "ArrowRight");
+      const direction = side === "left" ? -1 : 1;
+      assert(
+        moving.peakSlide < 0.001 && !moving.crashed,
+        JSON.stringify(moving),
+      );
+      if (mode !== 2)
+        assert(
+          moving.lean * direction > 0.005,
+          `Live camera ${mode}/${side}: ${JSON.stringify(moving)}`,
+        );
+      assert(
+        moving.path * direction > 0,
+        `Following camera path ${mode}/${side}: ${JSON.stringify(moving)}`,
+      );
+    }
+  console.log(
+    "PASS full Game/Rapier moving-camera turns in all 3 riding cameras; no assisted side drift",
+  );
+  const support = await page.evaluate(() => {
+    const g = window.__RACE__,
+      f = g.environment.userData.heightfield,
+      b = g.bikes[0];
+    let x = f.minX + f.size * 0.28,
+      z = f.minZ + f.size * 0.28;
+    for (let i = 0; i < g.track.count; i += 40) {
+      const p = g.track.samples[i],
+        tx = p.position.x + p.normal.x * 120,
+        tz = p.position.z + p.normal.z * 120;
+      if (
+        f.clearance(tx, tz) > 40 &&
+        f.slope(tx, tz) < 0.35 &&
+        Math.abs(f.height(tx, tz) - p.position.y) > 5
+      ) {
+        x = tx;
+        z = tz;
+        break;
+      }
+    }
+    b.reset(x, f.height(x, z), z, 0);
+    g.control = {
+      throttle: 0,
+      brake: 0,
+      steer: 0,
+      shift: 0,
+      tuck: false,
+      assisted: true,
+    };
+    for (let i = 0; i < 10; i++) g.fixedStep(1 / 120);
+    g.graphics.raceCamera(b, 1 / 60);
+    return {
+      terrainCollider: !!g.collision.terrainCollider,
+      bodyHeight: b.y,
+      ground: f.height(b.x, b.z),
+      cameraHeight: g.graphics.camera.position.y,
+      cameraGround: f.height(
+        g.graphics.camera.position.x,
+        g.graphics.camera.position.z,
+      ),
+    };
+  });
+  assert(
+    support.terrainCollider &&
+      Math.abs(support.bodyHeight - support.ground) < 0.02,
+    JSON.stringify(support),
+  );
+  assert(
+    support.cameraHeight >= support.cameraGround + 0.6,
+    JSON.stringify(support),
+  );
+  console.log(
+    "PASS real game off-road terrain support and camera ground clearance",
+    support,
+  );
   const stats = await page.evaluate(() => {
     const g = window.__RACE__;
     const p = g.track.at(0),
@@ -162,6 +310,8 @@ try {
       Math.atan2(p.tangent.x, p.tangent.z),
     );
     g.running = false;
+    g.graphics.cameraMode = 0;
+    g.graphics.cameraHeadingReady = false;
     g.control = {
       throttle: 0.7,
       brake: 0,
@@ -174,6 +324,7 @@ try {
     for (let i = 0; i < 240; i++) g.fixedStep(1 / 120);
     g.models.forEach((m, i) => m.animate(g.bikes[i], 1));
     g.graphics.setQuality("High");
+    for (let i = 0; i < 100; i++) g.updateWorldStream();
     g.graphics.raceCamera(g.bikes[0], 1);
     g.bikes[0].slip = 0.6;
     g.effects.update(0.05, g.bikes[0], true);
@@ -218,7 +369,12 @@ try {
       stats.rig &&
       stats.sharedDepth,
   );
-  assert(stats.instances > 1000 && stats.lods === 64 && stats.particles > 0);
+  assert(
+    stats.instances > 500 &&
+      stats.lods > 0 &&
+      stats.lods < 64 &&
+      stats.particles > 0,
+  );
   assert(stats.depth.some((v) => v > 0) && stats.depth.some((v) => v < 255));
   if (process.env.SCREENSHOTS) {
     fs.mkdirSync(".artifacts", { recursive: true });
@@ -246,7 +402,10 @@ try {
   });
   assert.equal(low.shadow, false);
   assert.equal(low.volume, false);
-  assert.equal(low.grassVisible, 0);
+  assert(
+    low.grassVisible > 0,
+    "Low quality keeps the SAME grass geometry, not a different mobile world",
+  );
   await page.evaluate(() => {
     const g = window.__RACE__;
     g.graphics.configure({
@@ -266,7 +425,7 @@ try {
   }));
   assert.deepEqual(disabled, { shadow: false, blur: false, volume: false });
   // Start and render every new route through the real selector and lifecycle.
-  for (const index of [5, 6, 7]) {
+  for (const index of [3, 5, 6, 7]) {
     await page.evaluate(() => {
       const g = window.__RACE__;
       g.leaveRace();
@@ -288,6 +447,7 @@ try {
         p.position.z,
         Math.atan2(p.tangent.x, p.tangent.z),
       );
+      for (let i = 0; i < 160; i++) g.updateWorldStream();
       g.models[0].animate(b, 1);
       g.graphics.cameraHeadingReady = false;
       g.graphics.raceCamera(b, 10);
@@ -297,15 +457,16 @@ try {
         length: g.track.length,
         label: g.track.info.lengthLabel,
         samples: g.track.count,
-        details: !!g.environment.getObjectByName(
-          "Pit garages and race control",
+        details: g.environment.userData.stream.chunks.some(
+          (c) => c.id === "pits",
         ),
+        streaming: g.environment.userData.stream.stats,
         instances: g.graphics.renderer.info.render.triangles,
       };
     });
     assert(
-      route.length > 4500 &&
-        route.samples > 3000 &&
+      route.length > (index === 3 ? 800 : 4500) &&
+        route.samples > (index === 3 ? 1000 : 3000) &&
         route.details &&
         route.instances > 1000,
     );
@@ -316,6 +477,77 @@ try {
         timeout: 90000,
       });
   }
+  const streaming = await page.evaluate(() => {
+    const g = window.__RACE__,
+      s = g.environment.userData.stream,
+      b = g.bikes[0];
+    const before = s.stats;
+    const snapshot = () => {
+      const values = [];
+      g.environment.traverse((o) => {
+        if (o.isMesh)
+          values.push(
+            `${o.geometry.uuid}:${o.geometry.attributes.position.count}:${o.count ?? 1}:${o.visible}`,
+          );
+      });
+      return values.join("|");
+    };
+    const lowModels = snapshot();
+    g.graphics.setQuality("High");
+    const highModels = snapshot();
+    g.graphics.setQuality("Low");
+    const p = g.track.at(0.72);
+    b.reset(
+      p.position.x,
+      p.position.y,
+      p.position.z,
+      Math.atan2(p.tangent.x, p.tangent.z),
+    );
+    g.updateWorldStream();
+    const first = s.stats;
+    for (let i = 0; i < 180; i++) g.updateWorldStream();
+    const after = s.stats;
+    const active = s.chunks.filter((c) => c.object);
+    const farBuilt = active.filter(
+      (c) =>
+        Math.hypot(c.x - b.x, c.z - b.z) - c.radius > s.unloadDistance + 0.01,
+    ).length;
+    g.models[0].animate(b, 1);
+    g.graphics.raceCamera(b, 1);
+    g.graphics.draw(0.016);
+    const old = g.environment;
+    g.leaveRace();
+    return {
+      before,
+      first,
+      after,
+      farBuilt,
+      sameGeometry: lowModels === highModels,
+      disposed:
+        s.disposed && s.stats.resident === 0 && old.children.length === 0,
+    };
+  });
+  assert(
+    streaming.sameGeometry,
+    "PC/mobile quality must preserve model geometry and placement",
+  );
+  assert(
+    streaming.first.lastBuilt <= 1,
+    "Low-end work is limited to one local factory per frame",
+  );
+  assert(
+    streaming.after.evicted > streaming.before.evicted &&
+      streaming.after.generated > streaming.before.generated,
+  );
+  assert(
+    streaming.after.resident <= 160 &&
+      streaming.after.resident < streaming.after.registered,
+  );
+  assert(streaming.farBuilt === 0 && streaming.disposed);
+  console.log(
+    "PASS streaming: distant meshes unbuilt, near-player regeneration, bounded residency, shared PC/mobile geometry, garage cleanup",
+    streaming,
+  );
   assert.deepEqual(errors, []);
   console.log(
     "PASS high rendering, shared scene depth, skeleton, terrain, instances, particles, mobile fallback and effect toggles; no WebGL errors",
