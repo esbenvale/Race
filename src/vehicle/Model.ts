@@ -1,4 +1,5 @@
 import * as T from "three";
+import { microSurface } from "./Surfaces";
 import type { Build } from "../core/config";
 import { clamp, lerp, damp } from "../core/math";
 import type { Motorcycle } from "../physics/Motorcycle";
@@ -33,7 +34,7 @@ export function cylinder(
   a: T.Vector3,
   b: T.Vector3,
 ) {
-  const m = new T.Mesh(new T.CylinderGeometry(rt, r, len, 12), mat);
+  const m = new T.Mesh(new T.CylinderGeometry(rt, r, len, 24), mat);
   m.position.copy(a).add(b).multiplyScalar(0.5);
   m.quaternion.setFromUnitVectors(UP, b.clone().sub(a).normalize());
   m.castShadow = true;
@@ -53,7 +54,7 @@ function ellipsoid(
   y: number,
   z: number,
 ) {
-  const m = new T.Mesh(new T.SphereGeometry(1, 24, 16), mat);
+  const m = new T.Mesh(new T.SphereGeometry(1, 32, 24), mat);
   m.scale.set(w, h, d);
   m.position.set(x, y, z);
   m.castShadow = true;
@@ -62,6 +63,7 @@ function ellipsoid(
 export function sculptedLoft(rings: number[][], mat: T.Material) {
   const vertices: number[] = [],
     indices: number[] = [],
+    uvs: number[] = [],
     N = 32;
   const cubic = (a: number, b: number, c: number, d: number, t: number) =>
     0.5 *
@@ -85,9 +87,10 @@ export function sculptedLoft(rings: number[][], mat: T.Material) {
       );
     }
   sections.push(rings[rings.length - 1]);
-  for (const [z, y, w, h] of sections)
+  for (const [j, [z, y, w, h]] of sections.entries())
     for (let i = 0; i < N; i++) {
       const a = (i / N) * Math.PI * 2;
+      uvs.push(i / N, j / (sections.length - 1));
       vertices.push(
         Math.cos(a) * Math.max(0.002, w) * (1 - 0.045 * Math.cos(a * 4)),
         y + Math.sin(a) * Math.max(0.002, h),
@@ -104,6 +107,7 @@ export function sculptedLoft(rings: number[][], mat: T.Material) {
     const [z, y] = sections[end],
       center = vertices.length / 3;
     vertices.push(0, y, z);
+    uvs.push(0.5, end === 0 ? 0 : 1);
     for (let i = 0; i < N; i++) {
       const a = end * N + i,
         b = end * N + ((i + 1) % N);
@@ -112,6 +116,7 @@ export function sculptedLoft(rings: number[][], mat: T.Material) {
   }
   const geo = new T.BufferGeometry();
   geo.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute("uv", new T.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   const mesh = new T.Mesh(geo, mat);
@@ -160,6 +165,11 @@ export class Rider {
       dark = material(0x11181b, 0.08, 0.65),
       gloves = material(build.gloves, 0.08, 0.62),
       boots = material(build.boots, 0.05, 0.6);
+    const leather = microSurface("leather");
+    for (const mat of [suit, dark, gloves, boots]) {
+      mat.bumpMap = leather;
+      mat.bumpScale = 0.0012;
+    }
     for (let i = 0; i < 18; i++) {
       const b = new T.Bone();
       this.bones.push(b);
@@ -198,22 +208,70 @@ export class Rider {
       index: number,
       offset = 0,
     ) => {
-      const geo = new T.SphereGeometry(1, 18, 12);
+      const geo = new T.SphereGeometry(1, 28, 20);
       geo.scale(x, y, z);
       geo.translate(0, offset, 0);
       piece(geo, mat, index);
     };
-    sphere(0.17, 0.19, 0.13, suit, 0);
-    sphere(0.225, 0.25, 0.13, suit, 1, 0.15);
-    sphere(0.23, 0.055, 0.138, accent, 1, 0.3);
-    sphere(0.11, 0.17, 0.085, accent, 1, 0.13);
+    // Tailored torso: waist → ribcage → shoulders, not stacked spherical armor.
+    sphere(0.16, 0.105, 0.13, dark, 0);
+    const torso = loft(
+      [
+        [0, 0, 0.145, 0.1],
+        [0.12, 0, 0.15, 0.105],
+        [0.3, 0, 0.185, 0.12],
+        [0.46, 0, 0.218, 0.115],
+        [0.53, 0, 0.145, 0.085],
+      ],
+      suit,
+    );
+    torso.geometry.rotateX(-Math.PI / 2);
+    piece(torso.geometry, suit, 1).name = "Tailored leather torso";
+    const backPanel = loft(
+      [
+        [0.1, 0, 0.12, 0.014],
+        [0.28, 0, 0.145, 0.02],
+        [0.43, 0, 0.17, 0.018],
+        [0.48, 0, 0.1, 0.01],
+      ],
+      dark,
+    );
+    backPanel.geometry.rotateX(-Math.PI / 2);
+    backPanel.geometry.translate(0, 0, -0.112);
+    piece(backPanel.geometry, dark, 1);
+    // Back protector hump, collar, zipper and paired stitched piping follow spine.
+    const hump = new T.SphereGeometry(1, 24, 16);
+    hump.scale(0.085, 0.13, 0.055);
+    hump.translate(0, 0.34, -0.135);
+    piece(hump, dark, 1);
+    const collar = new T.TorusGeometry(0.081, 0.012, 8, 32);
+    collar.rotateX(Math.PI / 2);
+    collar.translate(0, 0.51, 0);
+    piece(collar, dark, 1);
+    for (const side of [-1, 1]) {
+      const seam = new T.TubeGeometry(
+        new T.CatmullRomCurve3([
+          new T.Vector3(side * 0.11, 0.08, -0.101),
+          new T.Vector3(side * 0.147, 0.28, -0.12),
+          new T.Vector3(side * 0.18, 0.44, -0.09),
+        ]),
+        18,
+        0.003,
+        5,
+        false,
+      );
+      piece(seam, accent, 1);
+    }
+    const zipper = new T.BoxGeometry(0.006, 0.37, 0.006);
+    zipper.translate(0, 0.28, 0.113);
+    piece(zipper, dark, 1);
     // Leather shoulder / elbow armor, articulated limbs, knee sliders and boots.
     for (let side = 0; side < 2; side++) {
       const k = 2 + side * 6;
       const seg = (index: number, len: number, r: number, mat: T.Material) => {
         len *=
           build.rider === "Tall" ? 1.08 : build.rider === "Compact" ? 0.94 : 1;
-        const geo = new T.CylinderGeometry(r * 0.76, r, len, 12, 6);
+        const geo = new T.CylinderGeometry(r * 0.8, r * 0.94, len, 24, 10);
         const pos = geo.attributes.position;
         for (let v = 0; v < pos.count; v++) {
           const t = pos.getY(v) / len + 0.5,
@@ -229,9 +287,18 @@ export class Rider {
         piece(geo, mat, index);
       };
       seg(k, 0.29, 0.07, suit);
-      sphere(0.083, 0.08, 0.082, accent, k, 0.02);
+      sphere(0.072, 0.065, 0.072, accent, k, 0.02);
+      sphere(0.058, 0.06, 0.058, dark, k + 1);
       seg(k + 1, 0.27, 0.055, suit);
-      sphere(0.065, 0.075, 0.065, gloves, k + 2);
+      sphere(0.052, 0.048, 0.065, gloves, k + 2);
+      const knuckles = new T.SphereGeometry(1, 16, 10);
+      knuckles.scale(0.045, 0.014, 0.026);
+      knuckles.translate(0, 0.032, 0.012);
+      piece(knuckles, dark, k + 2);
+      const thumb = new T.CapsuleGeometry(0.017, 0.041, 4, 8);
+      thumb.rotateZ(side === 0 ? -0.6 : 0.6);
+      thumb.translate(side === 0 ? 0.048 : -0.048, 0, 0.028);
+      piece(thumb, gloves, k + 2);
       seg(k + 3, 0.4, 0.098, suit);
       sphere(
         0.11,
@@ -242,9 +309,29 @@ export class Rider {
         0.34,
       );
       seg(k + 4, 0.39, 0.074, suit);
-      sphere(0.082, 0.095, 0.14, boots, k + 5);
+      sphere(0.064, 0.09, 0.065, boots, k + 5);
+      const boot = loft(
+        [
+          [-0.09, -0.035, 0.04, 0.035],
+          [-0.03, -0.035, 0.065, 0.05],
+          [0.1, -0.045, 0.064, 0.041],
+          [0.19, -0.05, 0.044, 0.025],
+        ],
+        boots,
+      );
+      piece(boot.geometry, boots, k + 5).name = "Articulated racing boot";
+      const sole = new T.BoxGeometry(0.12, 0.014, 0.24);
+      sole.translate(0, -0.083, 0.045);
+      piece(sole, dark, k + 5);
+      sphere(0.071, 0.061, 0.068, dark, k + 4);
     }
-    const helmetMat = material(build.accent, 0.2, 0.23);
+    const helmetMat = new T.MeshPhysicalMaterial({
+      color: build.accent,
+      metalness: 0.08,
+      roughness: 0.27,
+      clearcoat: 1,
+      clearcoatRoughness: 0.19,
+    });
     sphere(
       0.145,
       build.helmet === "Race" ? 0.18 : 0.165,
@@ -259,8 +346,8 @@ export class Rider {
         : build.visor === "Clear"
           ? 0xadc4c7
           : 0x151f25,
-      0.75,
-      0.16,
+      0.52,
+      0.25,
     );
     const vg = new T.SphereGeometry(
       1,
@@ -274,9 +361,29 @@ export class Rider {
     vg.scale(0.149, 0.183, 0.179);
     vg.translate(0, 0.02, 0.002);
     piece(vg, visor, 14);
-    const vent = box(0.1, 0.014, 0.012, dark, 0, -0.052, 0.153);
+    const chin = loft(
+      [
+        [-0.035, -0.07, 0.13, 0.055],
+        [0.07, -0.075, 0.135, 0.053],
+        [0.155, -0.068, 0.085, 0.039],
+        [0.175, -0.06, 0.035, 0.02],
+      ],
+      helmetMat,
+    );
+    this.bones[14].add(chin);
+    const seal = new T.Mesh(
+      new T.TorusGeometry(0.115, 0.008, 8, 40, Math.PI),
+      dark,
+    );
+    seal.scale.set(1.25, 0.46, 1);
+    seal.position.set(0, 0.02, 0.146);
+    this.bones[14].add(seal);
+    const neckGeo = new T.CylinderGeometry(0.059, 0.069, 0.12, 24);
+    neckGeo.translate(0, -0.16, -0.014);
+    piece(neckGeo, dark, 14);
+    const vent = box(0.065, 0.009, 0.012, dark, 0, -0.052, 0.175);
     this.bones[14].add(vent);
-    const helmetStripe = box(0.028, 0.012, 0.18, dark, 0, 0.2, -0.005);
+    const helmetStripe = ellipsoid(0.016, 0.009, 0.11, dark, 0, 0.195, -0.012);
     this.bones[14].add(helmetStripe);
     sphere(0.15, 0.035, 0.14, dark, 14, -0.055);
     if (build.helmet === "Race") {
@@ -493,18 +600,22 @@ export class BikeModel {
       carbon = material(0x20282b, 0.48, 0.4),
       caliper = material(build.calipers, 0.75, 0.3),
       accent = material(0xe9ede5, 0.15, 0.36);
+    carbon.bumpMap = microSurface("carbon");
+    carbon.bumpScale = 0.001;
+    rubber.bumpMap = microSurface("rubber");
+    rubber.bumpScale = 0.0007;
     // Cast wheel assemblies: rounded tire profile, machined rotors and individual spokes.
     const wheel = (front: boolean) => {
       const wheel = new T.Group(),
         radius = 0.322;
       const tire = new T.Mesh(
-        new T.TorusGeometry(0.248, 0.075, 12, 48),
+        new T.TorusGeometry(0.248, 0.075, 24, 72),
         rubber,
       );
       tire.rotation.y = Math.PI / 2;
       tire.scale.z = front ? 0.85 : 1.12;
       wheel.add(tire);
-      const r = new T.Mesh(new T.TorusGeometry(0.21, 0.022, 8, 40), rim);
+      const r = new T.Mesh(new T.TorusGeometry(0.21, 0.022, 16, 64), rim);
       r.rotation.y = Math.PI / 2;
       wheel.add(r);
       for (let i = 0; i < (build.wheels === "Forged" ? 5 : 10); i++) {
@@ -520,7 +631,7 @@ export class BikeModel {
       }
       wheel.add(tube([-0.11, 0, 0], [0.11, 0, 0], 0.035, silver));
       for (const side of front ? [-1, 1] : [1]) {
-        const disc = new T.Mesh(new T.RingGeometry(0.115, 0.184, 40), silver);
+        const disc = new T.Mesh(new T.RingGeometry(0.115, 0.184, 64), silver);
         disc.rotation.y = Math.PI / 2;
         disc.position.x = side * 0.08;
         disc.material = silver.clone();
@@ -646,62 +757,50 @@ export class BikeModel {
       g.add(
         loft(
           [
-            [0.06, 0.53, 0.17, 0.15],
-            [0.25, 0.66, 0.245, 0.25],
-            [0.46, 0.83, 0.24, 0.26],
-            [0.68, 0.9, 0.16, 0.16],
-            [0.79, 0.88, 0.015, 0.025],
+            [-0.36, 0.58, 0.1, 0.09],
+            [-0.18, 0.59, 0.225, 0.17],
+            [0.1, 0.64, 0.25, 0.23],
+            [0.38, 0.8, 0.255, 0.27],
+            [0.63, 0.91, 0.185, 0.17],
+            [0.79, 0.9, 0.035, 0.045],
           ],
           paint,
         ),
       );
       for (const side of [-1, 1]) {
-        const coords = [
-          [-0.3, 0.5],
-          [0.04, 0.37],
-          [0.43, 0.45],
-          [0.62, 0.74],
-          [0.38, 0.86],
-          [0.09, 0.79],
-        ];
-        const verts = coords.map(
-          ([z, y]) =>
-            new T.Vector3(side * (0.225 + Math.max(0, z) * 0.025), y, z),
-        );
-        const tris = T.ShapeUtils.triangulateShape(
-          coords.map(([z, y]) => new T.Vector2(z, y)),
-          [],
-        ).flat();
-        const geo = new T.BufferGeometry().setFromPoints(verts);
-        geo.setIndex(side === 1 ? tris : tris.slice().reverse());
-        geo.computeVertexNormals();
-        const shell = new T.Mesh(geo, paint);
-        g.add(shell);
         const badge = box(
-          0.012,
-          0.023,
-          0.23,
+          0.008,
+          0.013,
+          0.2,
           build.livery === "Stealth" ? carbon : accent,
-          side * 0.241,
-          0.62,
-          0.12,
+          side * 0.248,
+          0.58,
+          0.08,
         );
-        badge.rotation.x = -0.34;
+        badge.rotation.x = -0.2;
         g.add(badge);
-        const panel = box(0.02, 0.11, 0.33, black, side * 0.243, 0.75, 0.3);
-        panel.rotation.x = 0.32;
-        g.add(panel);
-        const stripe = box(
-          0.021,
-          0.03,
-          0.28,
-          build.livery === "Stealth" ? carbon : accent,
-          side * 0.243,
-          0.86,
-          0.33,
+        const vent = ellipsoid(
+          0.012,
+          0.04,
+          0.12,
+          black,
+          side * 0.249,
+          0.75,
+          0.3,
         );
-        stripe.rotation.x = 0.3;
-        g.add(stripe);
+        g.add(vent);
+        for (let slat = 0; slat < 3; slat++)
+          g.add(
+            box(
+              0.009,
+              0.004,
+              0.15,
+              carbon,
+              side * 0.26,
+              0.73 + slat * 0.018,
+              0.29,
+            ),
+          );
       }
     } else {
       g.add(ellipsoid(0.16, 0.13, 0.06, black, 0, 0.96, 0.58));
@@ -866,9 +965,9 @@ export class BikeModel {
       plate.rotation.x = -0.5;
       g.add(plate);
       for (const side of [-1, 1]) {
-        const p = new T.Mesh(new T.PlaneGeometry(0.21, 0.13), decalmat);
+        const p = new T.Mesh(new T.PlaneGeometry(0.15, 0.075), decalmat);
         p.rotation.y = (side * Math.PI) / 2;
-        p.position.set(side * 0.14, 1.0, -0.79);
+        p.position.set(side * 0.132, 0.988, -0.79);
         g.add(p);
       }
       if (build.livery === "Stripes")
@@ -886,6 +985,82 @@ export class BikeModel {
           g.add(stripe);
         }
     }
+    // Shaped front mudguard, radiator fins, flush fasteners and braided lines.
+    const fenderPositions: number[] = [],
+      fenderIndices: number[] = [];
+    for (let i = 0; i <= 36; i++) {
+      const a = Math.PI * (0.15 + (i / 36) * 0.7);
+      for (const side of [-1, 1])
+        fenderPositions.push(
+          side * 0.092,
+          0.33 + Math.sin(a) * 0.36,
+          0.74 + Math.cos(a) * 0.36,
+        );
+      if (i < 36) {
+        const n = i * 2;
+        fenderIndices.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+      }
+    }
+    const fenderGeometry = new T.BufferGeometry();
+    fenderGeometry.setAttribute(
+      "position",
+      new T.Float32BufferAttribute(fenderPositions, 3),
+    );
+    fenderGeometry.setIndex(fenderIndices);
+    fenderGeometry.computeVertexNormals();
+    const fenderPaint = paint.clone();
+    fenderPaint.side = T.DoubleSide;
+    const fender = new T.Mesh(fenderGeometry, fenderPaint);
+    fender.name = "Curved front mudguard";
+    this.front.add(fender);
+    const cap = new T.Mesh(
+      new T.CylinderGeometry(0.055, 0.055, 0.006, 32),
+      silver,
+    );
+    cap.position.set(0, 1.211, 0.02);
+    g.add(cap);
+    for (const side of [-1, 1]) {
+      const kneePad = ellipsoid(
+        0.013,
+        0.082,
+        0.12,
+        black,
+        side * 0.196,
+        1.04,
+        -0.12,
+      );
+      g.add(kneePad);
+      for (const [y, z] of [
+        [0.54, 0.02],
+        [0.73, 0.43],
+        [0.89, -0.7],
+      ]) {
+        const bolt = new T.Mesh(
+          new T.CylinderGeometry(0.006, 0.006, 0.008, 6),
+          silver,
+        );
+        bolt.rotation.z = Math.PI / 2;
+        bolt.position.set(side * 0.25, y, z);
+        g.add(bolt);
+      }
+      const line = new T.Mesh(
+        new T.TubeGeometry(
+          new T.CatmullRomCurve3([
+            new T.Vector3(side * 0.16, 1.08, 0.48),
+            new T.Vector3(side * 0.19, 0.77, 0.57),
+            new T.Vector3(side * 0.13, 0.42, 0.72),
+          ]),
+          20,
+          0.004,
+          5,
+          false,
+        ),
+        black,
+      );
+      this.front.add(line);
+    }
+    for (let fin = 0; fin < 14; fin++)
+      g.add(box(0.29, 0.007, 0.025, silver, 0, 0.48 + fin * 0.02, 0.39));
     if (sport) g.scale.set(0.97, 0.98, 0.98);
     this.rider = new Rider(build);
     if (rider) g.add(this.rider.group);
@@ -939,7 +1114,8 @@ export class BikeModel {
         geos.add(o.geometry);
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
           mats.add(m);
-          if (m.map) textures.add(m.map);
+          for (const value of Object.values(m))
+            if (value instanceof T.Texture) textures.add(value);
         }
       }
     });

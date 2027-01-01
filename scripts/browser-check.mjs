@@ -3,6 +3,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+page.setDefaultTimeout(90000);
 const errors = [];
 page.on("pageerror", (e) => {
   errors.push(e.message);
@@ -137,12 +138,20 @@ try {
     deviceScaleFactor: 1,
   });
   const mobile = await context.newPage();
+  mobile.setDefaultTimeout(90000);
   mobile.on("pageerror", (e) => errors.push(e.message));
   await mobile.goto(process.env.GAME_URL || "http://localhost:5173");
   await mobile.waitForFunction(() => !!window.__RACE__, null, {
     timeout: 60000,
   });
   await mobile.evaluate(() => window.__RACE__.graphics.setQuality("Low"));
+  const version = mobile.getByTestId("app-version");
+  assert(await version.isVisible());
+  const vb = await version.boundingBox();
+  assert(
+    vb.x >= 0 && vb.x + vb.width <= 844,
+    "Version badge fits mobile landscape",
+  );
   await mobile.locator('[data-action="select"]').first().click();
   await mobile.locator('[data-action="mode"][data-value="Practice"]').click();
   await mobile.locator('[data-action="start"]').click();

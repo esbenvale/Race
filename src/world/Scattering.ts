@@ -1,4 +1,5 @@
 import * as T from "three";
+import { leafCluster } from "./Foliage";
 import { seeded } from "../core/math";
 import { Heightfield, terrainNoise } from "./Heightfield";
 
@@ -9,11 +10,14 @@ export function createScattering(field: Heightfield) {
   const rng = seeded(2907),
     track = field.track,
     coast = track.info.id === "coastal",
-    urban = track.info.id === "metro";
-  const leafy = new T.IcosahedronGeometry(1, 1),
-    rock = new T.IcosahedronGeometry(1, 1),
-    pine = new T.CylinderGeometry(0.035, 0.9, 1, 9, 4);
-  for (const geometry of [leafy, rock, pine]) {
+    urban = track.info.id === "metro",
+    desert = track.info.biome === "desert",
+    alpine = track.info.id === "alpine" || track.info.biome === "alpine";
+  const foliage = leafCluster();
+  const leafy = foliage.geometry,
+    rock = new T.IcosahedronGeometry(1, 2),
+    pine = new T.CylinderGeometry(0.035, 0.9, 1, 16, 8);
+  for (const geometry of [rock, pine]) {
     const p = geometry.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i),
@@ -25,12 +29,12 @@ export function createScattering(field: Heightfield) {
     geometry.computeVertexNormals();
   }
   const leaves = new T.MeshStandardMaterial({
-    color: 0x385345,
+    color: desert ? 0x6b7652 : 0x2f4932,
     roughness: 0.93,
   });
   const bark = new T.MeshStandardMaterial({ color: 0x514b3e, roughness: 1 });
   const rocks = new T.MeshStandardMaterial({
-    color: 0x777a70,
+    color: desert ? 0xa57652 : 0x777a70,
     roughness: 0.94,
   });
   const grass = new T.MeshStandardMaterial({
@@ -78,13 +82,18 @@ export function createScattering(field: Heightfield) {
       grass: Instance[];
     }
   >();
+  const tileSize = track.length > 4000 ? 200 : 120;
   const bucket = (x: number, z: number) => {
-    const key = `${Math.floor(x / 120)}:${Math.floor(z / 120)}`;
+    const key = `${Math.floor(x / tileSize)}:${Math.floor(z / tileSize)}`;
     if (!tiles.has(key))
       tiles.set(key, { tree: [], trunk: [], stone: [], grass: [] });
     return tiles.get(key)!;
   };
-  for (let i = 0; i < (urban ? 500 : 5300); i++) {
+  for (
+    let i = 0;
+    i < (urban ? 500 : Math.min(14000, 5300 * Math.sqrt(track.length / 1600)));
+    i++
+  ) {
     const p = track.at(rng()),
       side = rng() > 0.5 ? 1 : -1,
       distance = 13 + rng() ** 1.5 * 240;
@@ -115,11 +124,11 @@ export function createScattering(field: Heightfield) {
       const size = 0.5 + rng() * 2;
       tile.stone.push(entry(size * 1.3, size * 0.65, size, size * 0.25));
     } else if (i % 4 === 0 && !urban) {
-      const h = 4 + rng() * 8;
+      const h = desert ? 0.8 + rng() * 1.1 : 6 + rng() * 9;
       tile.trunk.push(
         entry(0.13 + h * 0.01, h * 0.58, 0.13 + h * 0.01, h * 0.28),
       );
-      if (track.info.id === "alpine")
+      if (alpine)
         for (let layer = 0; layer < 3; layer++)
           tile.tree.push(
             entry(
@@ -129,8 +138,25 @@ export function createScattering(field: Heightfield) {
               h * (0.45 + layer * 0.18),
             ),
           );
-      else tile.tree.push(entry(h * 0.32, h * 0.42, h * 0.3, h * 0.67));
-    } else if (!urban && distance < 90)
+      else {
+        // Overlapping irregular lobes and crown gaps, rather than one faceted ball.
+        for (let lobe = 0; lobe < 4; lobe++) {
+          const canopy = entry(
+            h * (0.19 + rng() * 0.07),
+            h * (0.24 + rng() * 0.06),
+            h * (0.19 + rng() * 0.07),
+            h * (0.65 + rng() * 0.15),
+          );
+          canopy.x += Math.cos(lobe * 2.4) * h * 0.15;
+          canopy.z += Math.sin(lobe * 2.4) * h * 0.15;
+          if (
+            field.clearance(canopy.x, canopy.z) >
+            track.info.width / 2 + 7 + Math.max(canopy.sx, canopy.sz)
+          )
+            tile.tree.push(canopy);
+        }
+      }
+    } else if (!urban && !desert && distance < 90)
       tile.grass.push(entry(0.6 + rng(), 0.5 + rng(), 0.6 + rng()));
   }
   const dummy = new T.Object3D(),
@@ -143,16 +169,20 @@ export function createScattering(field: Heightfield) {
         kind === "trunk"
           ? new T.CylinderGeometry(1, 1.15, 1, 6)
           : kind === "tree"
-            ? track.info.id === "alpine"
+            ? alpine
               ? pine
-              : leafy
+              : desert
+                ? rock
+                : leafy
             : kind === "stone"
               ? rock
               : blade,
         kind === "trunk"
           ? bark
           : kind === "tree"
-            ? leaves
+            ? alpine || desert
+              ? leaves
+              : foliage.material
             : kind === "stone"
               ? rocks
               : grass,

@@ -1,6 +1,7 @@
 import * as T from "three";
 import { Track } from "./Track";
 import { Heightfield } from "./Heightfield";
+import { createCircuitDetails } from "./CircuitDetails";
 import { createScattering } from "./Scattering";
 import { seeded } from "../core/math";
 import { box, material, cylinder } from "../vehicle/Model";
@@ -33,7 +34,7 @@ function roadTexture() {
   const img = ctx.createImageData(256, 256),
     rng = seeded(8);
   for (let i = 0; i < img.data.length; i += 4) {
-    const v = 65 + rng() * 24;
+    const v = 72 + rng() * 9 + (rng() > 0.98 ? 8 : 0);
     img.data[i] = v;
     img.data[i + 1] = v + 2;
     img.data[i + 2] = v + 3;
@@ -53,6 +54,7 @@ function ribbon(
   mat: T.Material,
   raise = 0,
 ) {
+  if (inner > outer) [inner, outer] = [outer, inner];
   const v: number[] = [],
     uv: number[] = [],
     idx: number[] = [];
@@ -89,7 +91,11 @@ export function createTrackEnvironment(track: Track) {
   const groundMat = material(track.info.ground, 0, 0.95);
   const heightfield = new Heightfield(track);
   group.userData.heightfield = heightfield;
-  group.add(heightfield.createMesh(), createScattering(heightfield));
+  group.add(
+    heightfield.createMesh(),
+    createScattering(heightfield),
+    createCircuitDetails(track, heightfield),
+  );
   group.add(
     ribbon(
       track,
@@ -107,9 +113,37 @@ export function createTrackEnvironment(track: Track) {
     roughness: 0.96,
     metalness: 0.03,
   });
+  // Continuous lane wear and fine aggregate, rather than oversized gravel pixels.
+  asphalt.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      `#include <map_fragment>
+      float roadX = vMapUv.x * 3.;
+      float tyreWear = exp(-pow((roadX - 1.25) / .9, 2.)) + exp(-pow((roadX + 1.25) / .9, 2.));
+      float resurfacing = smoothstep(.91, .99, sin(vMapUv.y * .17) * sin(vMapUv.y * .043));
+      diffuseColor.rgb *= 1. - tyreWear * .09 - resurfacing * .07;
+    `,
+    );
+  };
   group.add(
     ribbon(track, -track.info.width / 2, track.info.width / 2, asphalt, 0.015),
   );
+  // Gravel drainage strips between painted edges and barriers.
+  const gravel = material(
+    track.info.biome === "desert" ? 0xb09c7d : 0x85877b,
+    0,
+    0.99,
+  );
+  for (const side of [-1, 1])
+    group.add(
+      ribbon(
+        track,
+        side * (track.info.width / 2 + 0.8),
+        side * (track.info.width / 2 + 2.3),
+        gravel,
+        -0.018,
+      ),
+    );
   const white = material(0xe7e6d8, 0.02, 0.8),
     red = material(0xc85c48, 0.05, 0.6),
     rail = material(0x9ca6a4, 0.6, 0.48),
@@ -124,8 +158,6 @@ export function createTrackEnvironment(track: Track) {
     curbsB: Parameters<typeof instances>[2] = [],
     rails: Parameters<typeof instances>[2] = [],
     posts: Parameters<typeof instances>[2] = [],
-    trunks: Parameters<typeof instances>[2] = [],
-    crowns: Parameters<typeof instances>[2] = [],
     spectators: Parameters<typeof instances>[2] = [];
   for (let i = 0; i < track.count; i += 3) {
     const p = track.samples[i],
@@ -372,7 +404,8 @@ export function disposeGroup(g: T.Group) {
       geometries.add(o.geometry);
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         materials.add(m);
-        if (m.map) textures.add(m.map);
+        for (const value of Object.values(m))
+          if (value instanceof T.Texture) textures.add(value);
       }
       if (o instanceof T.InstancedMesh) o.dispose();
     }

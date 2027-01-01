@@ -16,6 +16,7 @@ export interface TrackInfo {
   sky: number;
   ground: number;
   accent: number;
+  biome?: "forest" | "desert" | "alpine";
 }
 export const TRACKS: TrackInfo[] = [
   {
@@ -168,6 +169,110 @@ export const TRACKS: TrackInfo[] = [
     ground: 0xa49466,
     accent: 0xf2b66f,
   },
+  {
+    id: "blackwood",
+    name: "Blackwood Endurance",
+    location: "SCOTTISH BORDERS, UK",
+    type: "Forest endurance road",
+    lengthLabel: "",
+    turns: 15,
+    difficulty: "ENDURANCE",
+    description:
+      "Long woodland straights, stone cottages and fast open sweepers.",
+    points: [
+      [0, 0],
+      [0, 720],
+      [-220, 1120],
+      [-610, 1300],
+      [-980, 1100],
+      [-1200, 780],
+      [-1020, 420],
+      [-1380, 100],
+      [-1490, -280],
+      [-1160, -620],
+      [-720, -730],
+      [-400, -510],
+      [-80, -620],
+      [180, -380],
+    ],
+    width: 14,
+    elevation: 22,
+    bank: 0.035,
+    sky: 0xb7cbd8,
+    ground: 0x526944,
+    accent: 0x9fcb98,
+    biome: "forest",
+  },
+  {
+    id: "redmesa",
+    name: "Red Mesa Run",
+    location: "ARIZONA, USA",
+    type: "Desert canyon loop",
+    lengthLabel: "",
+    turns: 14,
+    difficulty: "HIGH SPEED",
+    description:
+      "Layered sandstone, exposed ridges and a kilometre-long back straight.",
+    points: [
+      [0, 0],
+      [0, 900],
+      [-240, 1380],
+      [-740, 1540],
+      [-1180, 1340],
+      [-1420, 900],
+      [-1310, 430],
+      [-1600, 40],
+      [-1540, -520],
+      [-1100, -840],
+      [-580, -910],
+      [-160, -720],
+      [260, -810],
+      [480, -340],
+    ],
+    width: 16,
+    elevation: 35,
+    bank: 0.045,
+    sky: 0xd5d8ce,
+    ground: 0xad855d,
+    accent: 0xe8ae73,
+    biome: "desert",
+  },
+  {
+    id: "fjordline",
+    name: "Fjordline Tourist",
+    location: "VESTLAND, NORWAY",
+    type: "Highland touring circuit",
+    lengthLabel: "",
+    turns: 16,
+    difficulty: "EXPERT",
+    description:
+      "An extended mountain lap through pine forests, lakes and highland villages.",
+    points: [
+      [0, 0],
+      [0, 1000],
+      [-280, 1500],
+      [-800, 1700],
+      [-1280, 1580],
+      [-1600, 1200],
+      [-1510, 740],
+      [-1840, 360],
+      [-1960, -180],
+      [-1670, -680],
+      [-1130, -1080],
+      [-560, -1150],
+      [-220, -860],
+      [210, -1020],
+      [560, -640],
+      [410, -200],
+    ],
+    width: 13,
+    elevation: 65,
+    bank: 0.05,
+    sky: 0xbdcedb,
+    ground: 0x64786a,
+    accent: 0xa6d5df,
+    biome: "alpine",
+  },
 ];
 export interface RoadPoint {
   position: T.Vector3;
@@ -199,6 +304,8 @@ export class Track {
     this.curve.arcLengthDivisions = 3000;
     this.curve.updateArcLengths();
     this.length = this.curve.getLength();
+    // Preserve ~1.5m road detail on the long routes without changing physics units.
+    this.count = Math.max(1200, Math.ceil(this.length / 1.5 / 3) * 3);
     for (let i = 0; i < this.count; i++) {
       const t = i / this.count,
         p = this.curve.getPointAt(t),
@@ -257,3 +364,7 @@ export class Track {
     );
   }
 }
+
+// Display measured spline lengths, never hand-entered marketing numbers.
+for (const info of TRACKS)
+  info.lengthLabel = (new Track(info).length / 1000).toFixed(1);

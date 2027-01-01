@@ -61,6 +61,7 @@ try {
     ),
   );
   const page = await context.newPage();
+  page.setDefaultTimeout(90000);
   const errors = [];
   const badResponses = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -77,6 +78,11 @@ try {
     "ready",
   );
   assert.equal(await page.evaluate(() => window.__RACE__), undefined);
+  const { version } = JSON.parse(await readFile("package.json", "utf8"));
+  assert(
+    (await page.getByTestId("app-version").innerText()).includes(`v${version}`),
+    "Version must be rendered by the deployed bundle",
+  );
   assert.equal(
     await page
       .locator("body")

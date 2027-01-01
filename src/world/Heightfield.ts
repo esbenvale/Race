@@ -21,7 +21,7 @@ export function terrainNoise(x: number, z: number): number {
 
 /** CPU heightmap: shared continuous surface for tessellated geometry and scatter. */
 export class Heightfield {
-  readonly resolution = 192;
+  readonly resolution: number;
   readonly heights: Float32Array;
   readonly distances: Float32Array;
   readonly minX: number;
@@ -37,6 +37,7 @@ export class Heightfield {
         Math.max(...xs) - Math.min(...xs),
         Math.max(...zs) - Math.min(...zs),
       ) + 1300;
+    this.resolution = Math.max(192, Math.min(384, Math.ceil(this.size / 9)));
     const n = this.resolution;
     this.heights = new Float32Array((n + 1) ** 2);
     this.distances = new Float32Array((n + 1) ** 2);
@@ -61,14 +62,16 @@ export class Heightfield {
         const blend = smooth(
           clamp((d - track.info.width / 2 - 18) / 115, 0, 1),
         );
-        const mountain = track.info.id === "alpine",
+        const mountain =
+            track.info.id === "alpine" || track.info.biome === "alpine",
           coast = track.info.id === "coastal";
         const ridge = Math.abs(terrainNoise(wx * 0.0019, wz * 0.0019) * 2 - 1);
         let height =
           -12 +
           terrainNoise(wx * 0.005, wz * 0.005) * 38 +
           terrainNoise(wx * 0.021, wz * 0.021) * 8 +
-          ridge ** 1.6 * (mountain ? 270 : 38);
+          ridge ** 1.6 *
+            (mountain ? 270 : track.info.biome === "desert" ? 110 : 38);
         if (track.info.id === "metro")
           height = road.position.y - 2 + terrainNoise(wx * 0.01, wz * 0.01) * 4;
         if (coast && wx > 70)
@@ -116,7 +119,9 @@ export class Heightfield {
     const p = geo.attributes.position,
       colors = new Float32Array(p.count * 3);
     const grass = new T.Color(this.track.info.ground).multiplyScalar(0.78),
-      rock = new T.Color(0x777b73),
+      rock = new T.Color(
+        this.track.info.biome === "desert" ? 0x996343 : 0x777b73,
+      ),
       dry = new T.Color(0x9a936c),
       color = new T.Color();
     for (let i = 0; i < p.count; i++) {
@@ -133,8 +138,12 @@ export class Heightfield {
         .copy(grass)
         .lerp(dry, terrainNoise(wx * 0.03, wz * 0.03) * 0.32)
         .lerp(rock, clamp((slope - 0.35) * 0.8, 0, 0.85));
-      if (this.track.info.id === "alpine")
+      if (this.track.info.id === "alpine" || this.track.info.biome === "alpine")
         color.lerp(new T.Color(0xdbe1dc), smooth(clamp((h - 160) / 85, 0, 1)));
+      if (this.track.info.biome === "desert")
+        color.multiplyScalar(
+          0.91 + Math.sin(h * 0.7) * 0.07 + Math.sin(h * 0.18) * 0.08,
+        );
       colors.set([color.r, color.g, color.b], i * 3);
     }
     geo.setAttribute("color", new T.BufferAttribute(colors, 3));
@@ -176,7 +185,12 @@ export class Heightfield {
           [4, 700],
         ]) {
           const mesh = new T.Mesh(
-            this.geometry(wx, wz, chunkSize, segments),
+            this.geometry(
+              wx,
+              wz,
+              chunkSize,
+              Math.ceil(segments * Math.min(2, this.size / 1900)),
+            ),
             mat,
           );
           mesh.receiveShadow = true;
