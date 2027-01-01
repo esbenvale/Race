@@ -13,6 +13,33 @@ export class Effects {
   life = new Float32Array(this.capacity);
   remaining = new Float32Array(this.capacity);
   kind = new Uint8Array(this.capacity);
+  floor = new Float32Array(this.capacity);
+  private observed = new WeakMap<
+    Motorcycle,
+    { impact: number; crashed: boolean }
+  >();
+  /** Edge-triggered burst works even when collision has already stopped the bike. */
+  observe(bike: Motorcycle) {
+    let old = this.observed.get(bike);
+    if (!old) {
+      old = { impact: 0, crashed: false };
+      this.observed.set(bike, old);
+    }
+    if (bike.impactSequence > old.impact || (bike.crashed && !old.crashed))
+      this.impact(bike);
+    old.impact = bike.impactSequence;
+    old.crashed = bike.crashed;
+  }
+  impact(bike: Motorcycle) {
+    const severity = clamp(
+      (bike.impactStrength || bike.crashSpeed || bike.speed) / 30,
+      0.2,
+      1,
+    );
+    for (let n = 0; n < Math.ceil(12 + severity * 35); n++)
+      this.emit(bike, n % 4 === 0 ? 4 : 2);
+    for (let n = 0; n < 8; n++) this.emit(bike, 0);
+  }
   points: T.Points;
   cursor = 0;
   timer = 0;
@@ -21,10 +48,12 @@ export class Effects {
   markCursor = 0;
   marks: T.InstancedMesh;
   private random = seeded(9241);
+  private debrisColor = new T.Color();
   private dummy = new T.Object3D();
   constructor() {
     this.group.name = "Pooled dust, tire smoke, impact sparks and skid marks";
     const geo = new T.BufferGeometry();
+    geo.setAttribute("particleKind", new T.BufferAttribute(this.kind, 1));
     geo.setAttribute("position", new T.BufferAttribute(this.positions, 3));
     geo.setAttribute("particleColor", new T.BufferAttribute(this.colors, 3));
     geo.setAttribute("particleLife", new T.BufferAttribute(this.life, 1));
@@ -34,10 +63,10 @@ export class Effects {
       depthWrite: false,
       uniforms: { pixelScale: { value: 480 } },
       vertexShader: `
-      attribute vec3 particleColor; attribute float particleLife,particleSize; uniform float pixelScale; varying vec3 vColor; varying float vLife;
-      void main(){vec4 p=modelViewMatrix*vec4(position,1.);vColor=particleColor;vLife=particleLife;gl_PointSize=clamp(particleSize*pixelScale/max(1.,-p.z),1.,65.);gl_Position=projectionMatrix*p;}`,
-      fragmentShader: `varying vec3 vColor; varying float vLife;
-      void main(){float r=length(gl_PointCoord-vec2(.5))*2.;if(r>1.)discard;float opacity=(1.-smoothstep(.1,1.,r))*vLife*.52;gl_FragColor=vec4(vColor,opacity);
+      attribute vec3 particleColor; attribute float particleLife,particleSize,particleKind; uniform float pixelScale; varying vec3 vColor; varying float vLife,vKind;
+      void main(){vKind=particleKind;vec4 p=modelViewMatrix*vec4(position,1.);vColor=particleColor;vLife=particleLife;gl_PointSize=clamp(particleSize*pixelScale/max(1.,-p.z),1.,65.);gl_Position=projectionMatrix*p;}`,
+      fragmentShader: `varying vec3 vColor; varying float vLife,vKind;
+      void main(){vec2 p=gl_PointCoord-vec2(.5);if(vKind>3.5&&(p.y>.45-abs(p.x)*1.8||p.y<-.35))discard;if(vKind>1.5&&vKind<2.5&&abs(p.x)>.12)discard;float r=length(p)*2.;if(r>1.)discard;float opacity=(1.-smoothstep(.1,1.,r))*vLife*.52;gl_FragColor=vec4(vColor,opacity);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`,
@@ -121,8 +150,27 @@ export class Effects {
             : [0.54, 0.47, 0.34],
       j,
     );
+    this.floor[i] = bike.y + 0.025;
+    if (type === 2 || type === 4) {
+      const side = bike.lean >= 0 ? -1 : 1;
+      this.positions[j] =
+        bike.x + Math.cos(bike.heading) * side * 0.3 + (r() - 0.5) * 0.35;
+      this.positions[j + 1] = bike.y + 0.16;
+      this.positions[j + 2] =
+        bike.z - Math.sin(bike.heading) * side * 0.3 + (r() - 0.5) * 0.35;
+      if (type === 4) {
+        this.velocities[j] = (r() - 0.5) * 5;
+        this.velocities[j + 1] = 1.5 + r() * 3;
+        this.velocities[j + 2] = (r() - 0.5) * 5;
+        this.sizes[i] = 0.045 + r() * 0.04;
+        this.remaining[i] = 1.2 + r();
+        const paint = this.debrisColor.set(bike.build.paint);
+        this.colors.set([paint.r, paint.g, paint.b], j);
+      }
+    }
   }
   update(dt: number, bike: Motorcycle, offroad: boolean, wet = false) {
+    this.observe(bike);
     this.timer += dt;
     this.markTimer += dt;
     if (wet && !offroad && bike.speed > 3 && this.timer > 0.016) {
@@ -177,15 +225,24 @@ export class Effects {
         this.positions[j + axis] += this.velocities[j + axis] * dt;
         this.velocities[j + axis] *= Math.exp(-dt * 0.8);
       }
-      this.velocities[j + 1] +=
-        dt * (this.kind[i] === 2 || this.kind[i] === 3 ? -9.81 : 0.3);
-      if (this.kind[i] !== 2)
+      this.velocities[j + 1] += dt * (this.kind[i] >= 2 ? -9.81 : 0.3);
+      if (
+        (this.kind[i] === 2 || this.kind[i] === 4) &&
+        this.positions[j + 1] < this.floor[i]
+      ) {
+        this.positions[j + 1] = this.floor[i];
+        this.velocities[j + 1] = Math.abs(this.velocities[j + 1]) * 0.24;
+        this.velocities[j] *= 0.65;
+        this.velocities[j + 2] *= 0.65;
+      }
+      if (this.kind[i] < 2 || this.kind[i] === 3)
         this.sizes[i] += dt * (this.kind[i] === 3 ? 0.09 : 0.3);
     }
     for (let i = 0; i < 256; i++)
       this.markLife[i] = Math.max(0, this.markLife[i] - dt / 24);
     for (const name of [
       "position",
+      "particleKind",
       "particleColor",
       "particleLife",
       "particleSize",
@@ -200,6 +257,8 @@ export class Effects {
     this.markLife.fill(0);
     this.positions.fill(-1000);
     this.cursor = this.markCursor = 0;
+    this.timer = this.markTimer = 0;
+    this.observed = new WeakMap();
     this.points.geometry.attributes.position.needsUpdate = true;
     this.points.geometry.attributes.particleLife.needsUpdate = true;
     this.marks.geometry.attributes.markFade.needsUpdate = true;

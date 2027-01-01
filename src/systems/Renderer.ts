@@ -385,9 +385,10 @@ export class Graphics {
     (this.dof.uniforms as any).focus.value = 8;
     this.groundHeight = b.y;
     this.blur.enabled = !replay && this.options.motionBlur > 0;
+    const effectiveMode = b.crashed ? 0 : this.cameraMode;
     const modeChanged =
-      this.previousCameraMode !== (replay ? 3 : this.cameraMode);
-    this.previousCameraMode = replay ? 3 : this.cameraMode;
+      this.previousCameraMode !== (replay ? 3 : effectiveMode);
+    this.previousCameraMode = replay ? 3 : effectiveMode;
     if (!this.cameraHeadingReady || modeChanged) {
       this.cameraHeading = b.heading;
       this.cameraHeadingReady = true;
@@ -399,7 +400,7 @@ export class Graphics {
     let offset = new T.Vector3(),
       target = new T.Vector3(b.x, b.y + 1, b.z);
     this.cinemaTime += dt;
-    const mode = replay ? 3 : this.cameraMode;
+    const mode = replay ? 3 : effectiveMode;
     if (mode !== 3) {
       const rig = ridingCameraPose(
         new T.Vector3(b.x, b.y, b.z),

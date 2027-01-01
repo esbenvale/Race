@@ -43,8 +43,7 @@ export class GroundContact {
       b.z = p.z;
       b.sideSpeed = 0;
       if (b.speed > 18) {
-        b.crashed = true;
-        b.crashTime = 0;
+        b.crash(b.speed);
       }
       b.speed = 0;
       b.y = oldHeight;

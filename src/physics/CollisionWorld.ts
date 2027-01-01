@@ -136,10 +136,8 @@ export class CollisionWorld {
       b.y = this.ground?.height(b.x, b.z) ?? b.y;
       const along = vel.x * Math.sin(b.heading) + vel.z * Math.cos(b.heading);
       if (along < b.speed - 2) {
-        if (b.speed - along > 14 && b.speed > 18) {
-          b.crashed = true;
-          b.crashTime = 0;
-        }
+        b.reportImpact(b.speed - along);
+        if (b.speed - along > 14 && b.speed > 18) b.crash(b.speed);
         b.speed = Math.max(0, along);
       }
     }

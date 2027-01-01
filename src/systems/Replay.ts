@@ -8,7 +8,7 @@ export class Replay {
   timer = 0;
   duration = 0;
   constructor(public bikes: number) {
-    this.stride = bikes * 9;
+    this.stride = bikes * 18;
     this.data = new Float32Array(this.capacity * this.stride);
   }
   record(dt: number, bikes: Motorcycle[]) {
@@ -28,6 +28,15 @@ export class Replay {
         b.speed,
         b.wheelSpin,
         b.steering,
+        b.frontCompression,
+        b.rearCompression,
+        b.crashed ? 1 : 0,
+        b.crashTime,
+        b.crashSpeed,
+        b.rpm,
+        b.gear,
+        b.impactSequence,
+        b.impactStrength,
       ])
         this.data[i++] = v;
     }
@@ -46,6 +55,15 @@ export class Replay {
       b.speed = this.data[i++];
       b.wheelSpin = this.data[i++];
       b.steering = this.data[i++];
+      b.frontCompression = this.data[i++];
+      b.rearCompression = this.data[i++];
+      b.crashed = !!this.data[i++];
+      b.crashTime = this.data[i++];
+      b.crashSpeed = this.data[i++];
+      b.rpm = this.data[i++];
+      b.gear = this.data[i++];
+      b.impactSequence = this.data[i++];
+      b.impactStrength = this.data[i++];
       b.snapshot();
     }
   }
