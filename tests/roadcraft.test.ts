@@ -104,6 +104,9 @@ describe("readable deterministic work zones", () => {
       expect(ROUTE_IDENTITIES[info.id].landmark.length).toBeGreaterThan(4);
       expect(sectorName(info.id, 0.7)).toContain("S3");
     },
+    // Endurance maps build the full production heightfield. This is a
+    // correctness check, not a five-second performance benchmark on shared CI.
+    30_000,
   );
   it("sweeps fast cone hits once, with mild speed loss and reversible visual timestamps", () => {
     const track = new Track(TRACKS[0]),

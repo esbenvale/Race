@@ -32,5 +32,10 @@ export default defineConfig({
       },
     },
   },
-  test: { environment: "node" },
+  test: {
+    environment: "node",
+    // Heightfield/physics suites are CPU-heavy. Avoid oversubscribing shared
+    // CI runners and turning valid map-generation checks into timeout failures.
+    maxWorkers: process.env.CI ? 2 : undefined,
+  },
 });
