@@ -4,7 +4,7 @@ A playable single-player WebGL motorcycle racing game, built in the repository r
 
 **[Play RACE in your browser](https://esbenvale.github.io/Race/)** · Keyboard, gamepad, and landscape touch controls
 
-The package version is **1.5.0 — Roadcraft & Line Lab**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
+The package version is **1.5.1 — Streamed Nature & Road Detail**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
 
 ## At a glance
 
@@ -19,6 +19,14 @@ The package version is **1.5.0 — Roadcraft & Line Lab**. The in-game badge als
 | World       | Eight closed routes, including 6.2–8.9 km endurance roads; bounded near-player generation and resource cleanup                           |
 
 **Jump to:** [Latest model improvements](#latest-rider-and-motorcycle-improvements) · [Rendering](#rendering-and-speed-feedback) · [Run locally](#run) · [Controls and modes](#play) · [Garage](#garage-and-customization) · [Verification](#verification)
+
+## Latest scenery improvements
+
+- Imported broadleaf trees (BabylonJS Assets, CC-BY-4.0), pine/fir saplings and groundcover (Poly Haven, CC0), and a sourced boulder mesh with photographic PBR maps. The procedural scenery remains a loading/failure fallback, not the advertised imported model.
+- Local GLB/KTX2 assets load only when nearby scattering tiles are built. Tile eviction frees instance buffers; prototypes are pooled for the active world, and late downloads cannot revive an old race. PC and touch use identical meshes. No runtime asset CDN.
+- Folded W-beam guardrails replace rectangular slabs, with fasteners and amber reflectors. Terrain uses macro-scale color variation and slope-weighted triplanar rock albedo. A pure-sky photographic HDR replaces the previous panorama's photographed-building artifact; daylight haze/fill/exposure are reduced for separation.
+- Pinned provenance, licenses, conversion steps and output hashes: [`nature manifest`](public/assets/models/nature/MANIFEST.json), [`asset credits`](public/assets/CREDITS.md). `npm run assets:nature` reproduces extraction. `npm run test:nature` checks actual loading, desktop/touch parity, eviction and disposal, and writes rendered captures under ignored `.artifacts/`.
+- **Limit:** these are scenery improvements, not Asphalt-level visual parity. Bikes/riders remain procedural. Physical Android frame rate, device memory and visual quality need on-device validation. Nitro, ramps/tricks and an Arcade career are still future work; existing Roadcraft remains playable.
 
 ## Roadcraft, Line Lab, rigs and sound
 
@@ -51,7 +59,7 @@ The package version is **1.5.0 — Roadcraft & Line Lab**. The in-game badge als
 - **Wet road reflections:** Three.js screen-space ray-marched reflections are restricted to resident road surfaces. Rays use the current speed-FOV projection every frame. Screen-space hits can reflect the visible bike and scene; off-screen/occluded objects cannot be reflected by SSR and use environment lighting instead. Wet surface and SSR toggles are independent.
 - **Spray / atmosphere / grade:** bounded particles from front/rear tire contact points when the road is wet; depth-aware ray-marched height fog (available in Auto/High rather than High only); selectable Natural/Cinema/Neutral linear-light color grading before the output transform. Wet surface/spray are visual effects, not calibrated wet-tire or rainfall physics.
 
-**Asset provenance:** terrain and roadside shoulders use matching photographic PBR sets at consistent world scale. [`public/assets/TEXTURES.json`](public/assets/TEXTURES.json) records pinned sources, CC0 licenses, file sizes and verified SHA-256 hashes for **15 asphalt/ground/leather maps**. Bark, rock and HDR credits are documented separately in [`CREDITS.md`](public/assets/CREDITS.md). Color maps use sRGB; normal/roughness maps are linear data. Trees, rocks, motorcycles and riders use procedural meshes, not photoscanned geometry.
+**Asset provenance:** terrain and roadside shoulders use matching photographic PBR sets at consistent world scale. [`public/assets/TEXTURES.json`](public/assets/TEXTURES.json) records pinned sources, CC0 licenses, file sizes and verified SHA-256 hashes for **15 asphalt/ground/leather maps**. Bark, rock and HDR credits are documented separately in [`CREDITS.md`](public/assets/CREDITS.md). Color maps use sRGB; normal/roughness maps are linear data. Nearby trees and boulders now use imported geometry with a separate [manifest](public/assets/models/nature/MANIFEST.json); motorcycles/riders remain procedural. See the license/provenance distinctions in the credits.
 
 Near-player factories, speed look-ahead, residency limits and disposal remain in place. Low quality retains the same mesh/texture assets but bypasses SSR, volumetric postprocessing, grading and dynamic shadows. Heavy effects are optional; no physical-device performance or photorealism claim is made.
 
@@ -65,7 +73,7 @@ World generation follows the active rider rather than building an entire environ
 - A single anchored riding-camera rig replaces independently lagging eye/look-at positions, which could make the motorcycle sweep toward the opposite edge during a correct physical turn. The cockpit lean offset now uses the rider-right vector at every heading.
 - Assisted cornering injects **no artificial lateral drift**. Simulation-only oversteer is bounded and points outward when the rear grip budget is exceeded; countersteer remains a brief handlebar transient. Roll release/reversal is quicker, with front/rear load transfer exposed for regression tests.
 - Hill heightfields now supply real off-road wheel support and a Rapier terrain collider. The game no longer overwrites hill height with nearest-road height. Steep uphill steps are blocked, chassis CCD is enabled, the terrain boundary is constrained and the camera stays above the ground. Height interpolation follows the rendered triangles. This remains a dedicated wheel-support model, not a full general-purpose rigid-body motorcycle solver.
-- Opaque pine-cone tiers are replaced by branched needle/frond geometry; broadleaf templates have small three-dimensional leaf clusters. The city has modular facades, setbacks, ledges, lit shop fronts and street lamps; building volumes receive solid colliders.
+- Nearby broadleaf trees, pine/fir saplings and boulders use attributed imported geometry; procedural frond/leaf geometry remains only the loading fallback. The city has modular facades, setbacks, ledges, lit shop fronts and street lamps; building volumes receive solid colliders.
 
 **Handling validation:** browser regression checks now execute `Game.fixedStep`, Rapier, actual model transforms and the live following camera in all three riding views. They also move the real game bike off-road onto a hill and check bike/camera support. Frozen-camera sign checks alone were insufficient.
 
@@ -91,6 +99,7 @@ npm run test:graphics # Self-contained High/Low rendering browser checks
 npm run test:visuals  # Models, leather PBR, cockpit, mobile parity and wet SSR
 npm run test:rigs     # Articulated rigs, impact particles, actual audio and mute
 npm run test:audio    # Native offline spectra and browser audio/mix regressions
+npm run test:nature   # Imported PBR scenery, touch parity, eviction and late-load cleanup
 npm run test:roadcraft # Work zones, upgrade clarity, replay UI and touch seeking
 ```
 

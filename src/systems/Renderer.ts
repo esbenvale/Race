@@ -1,4 +1,5 @@
 import * as T from "three";
+import { configureNatureModels } from "../world/NatureModels";
 import { ColorGradePass } from "./ColorGrade";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { SSRPass } from "three/addons/postprocessing/SSRPass.js";
@@ -79,6 +80,7 @@ export class Graphics {
       antialias: true,
       powerPreference: "high-performance",
     });
+    configureNatureModels(this.renderer);
     this.postSupported = this.renderer.extensions.has("EXT_color_buffer_float");
     this.renderer.setClearColor(0x17211c);
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -138,9 +140,9 @@ export class Graphics {
           vec3 color=mix(bottom,top,pow(max(h,0.),.48));
           color+=vec3(1.,.77,.43)*pow(mu,28.)*.22+vec3(2.7,2.2,1.4)*pow(mu,1400.);
           if(hasHDR){
-            // Use the real HDR sky above a fog-blended horizon, not photographed
-            // foreground hotels/power lines floating behind this map's mountains.
-            vec3 sampleDir=normalize(vec3(dir.x,max(dir.y,.24),dir.z));
+            // Use a pure-sky photographic HDR: no photographed buildings can
+            // float above the procedurally generated mountains.
+            vec3 sampleDir=normalize(vec3(dir.x,max(dir.y,.035),dir.z));
             vec2 uv=vec2(atan(sampleDir.z,sampleDir.x)*.159154943+.5,asin(clamp(sampleDir.y,-1.,1.))*.318309886+.5);
             color=mix(bottom,texture2D(hdrMap,uv).rgb*.72,smoothstep(-.025,.25,h));
           }
@@ -205,7 +207,7 @@ export class Graphics {
     this.composer.addPass(this.grade);
     this.composer.addPass(new OutputPass());
     new HDRLoader().load(
-      `${import.meta.env.BASE_URL}assets/sky/blouberg-sunrise.hdr`,
+      `${import.meta.env.BASE_URL}assets/sky/evening-road-puresky.hdr`,
       (texture) => {
         texture.mapping = T.EquirectangularReflectionMapping;
         this.hdrSky = texture;
@@ -339,17 +341,17 @@ export class Graphics {
       night ? 0x162337 : 0x527ea0,
     );
     this.volume.uniforms.density.value = night ? 0.0022 : 0.00065;
-    this.scene.fog = new T.FogExp2(sky, night ? 0.0045 : 0.004);
+    this.scene.fog = new T.FogExp2(sky, night ? 0.0045 : 0.0026);
     this.garageLights.forEach((x) => (x.visible = false));
     this.sun.intensity = night ? 1.3 : 2.6;
-    this.fill.intensity = night ? 0.8 : 0.95;
-    this.renderer.toneMappingExposure = night ? 1.2 : 1.0;
+    this.fill.intensity = night ? 0.8 : 0.65;
+    this.renderer.toneMappingExposure = night ? 1.2 : 0.9;
     this.applyOutdoorLight();
   }
   applyOutdoorLight() {
     if (!this.racing || !this.hdrEnvironment || !this.hdrSky) return;
     this.scene.environment = this.hdrEnvironment.texture;
-    this.scene.environmentIntensity = this.night ? 0.2 : 0.65;
+    this.scene.environmentIntensity = this.night ? 0.2 : 0.48;
     if (!this.night) {
       this.scene.background = null;
       this.sky.visible = true;

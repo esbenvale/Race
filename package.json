@@ -1,6 +1,6 @@
 {
   "name": "race-motorcycle",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,7 +16,9 @@
     "test:visuals": "node scripts/visual-upgrade.mjs",
     "test:rigs": "node scripts/rigs-audio.mjs",
     "test:audio": "node scripts/audio-design.mjs",
-    "test:roadcraft": "node scripts/roadcraft.mjs"
+    "test:roadcraft": "node scripts/roadcraft.mjs",
+    "test:nature": "node scripts/nature-models.mjs",
+    "assets:nature": "node scripts/prepare-nature-assets.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",
@@ -27,6 +29,7 @@
     "@sparticuz/chromium": "^158.0.1",
     "@types/node": "^22.20.8",
     "@types/three": "^0.182.0",
+    "meshoptimizer": "^1.3.0",
     "prettier": "^3.10.3",
     "typescript": "~5.9.3",
     "vite": "^7.3.0",

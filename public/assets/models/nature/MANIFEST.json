@@ -1,0 +1,78 @@
+{
+  "licenses": [
+    "CC0-1.0",
+    "CC-BY-4.0"
+  ],
+  "sources": [
+    {
+      "repo": "BabylonJS/Assets",
+      "ref": "45ed004fdd76b7291b6ce89c511554ecd1ca1eb5",
+      "path": "meshes/Trees/rawtrees.babylon",
+      "license": "CC-BY-4.0",
+      "credit": "BabylonJS Assets contributors",
+      "original": "https://github.com/BabylonJS/Assets/tree/45ed004fdd76b7291b6ce89c511554ecd1ca1eb5/meshes/Trees"
+    },
+    {
+      "repo": "BabylonJS/Assets",
+      "ref": "45ed004fdd76b7291b6ce89c511554ecd1ca1eb5",
+      "path": "meshes/PineForest/pine-forest-ruins-f35-b10.glb",
+      "original": "https://polyhaven.com/collections/pine_forest",
+      "license": "CC0-1.0",
+      "objects": [
+        "pine_sapling_medium_b",
+        "fir_sapling_medium_c",
+        "pine_sapling_small_c"
+      ]
+    },
+    {
+      "repo": "zuujis-cc0/polyhaven-models-nature",
+      "ref": "5ee24cbc9ecffd4b83c6ef56191fc839acadd397",
+      "path": "boulder_01/1k",
+      "original": "https://polyhaven.com/a/boulder_01",
+      "license": "CC0-1.0"
+    }
+  ],
+  "modifications": "Extracted individual prototypes; removed scene transforms/instances and unused resources; normalized base and height; UV-aware bark/rock mesh simplification (twig/leaf geometry preserved); broadleaf handedness/winding and UV conversion; embedded original textures. Same geometry on all devices.",
+  "assets": [
+    {
+      "file": "pine.glb",
+      "bytes": 3658184,
+      "sha256": "4e39663421771a9d526d28c4de7ffef206da35cf2cab08b38d2b289280d4596c",
+      "triangles": 24265,
+      "height": 1,
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "fir.glb",
+      "bytes": 2098184,
+      "sha256": "ccaec9dc0b000b90445624bc9d1031f94788726f10bad7601f5cd06af2b00cf3",
+      "triangles": 8791,
+      "height": 1,
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "ground-pine.glb",
+      "bytes": 1704980,
+      "sha256": "75093b21b960f238a4eac0ba9ade1b5b8e8dc19505f62a3b6cc10c054f885626",
+      "triangles": 1896,
+      "height": 1,
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "boulder.glb",
+      "bytes": 2922116,
+      "sha256": "5f3fd2c90b0e847f913866e0466a979dfa55387a5a6ed77003d22097af958cd9",
+      "triangles": 2422,
+      "height": 1,
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "broadleaf.glb",
+      "bytes": 6937392,
+      "sha256": "6cf73332375db36118a7aa64de0b756df6343569a983b7f5ba206fc7acdb1ce5",
+      "triangles": 7188,
+      "height": 1,
+      "license": "CC-BY-4.0"
+    }
+  ]
+}
