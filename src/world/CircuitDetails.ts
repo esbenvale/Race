@@ -337,20 +337,5 @@ export function createCircuitDetails(
       return landmark;
     });
   }
-  if (track.info.id === "fjordline") {
-    const lake = new T.Mesh(
-      new T.CircleGeometry(310, 96),
-      new T.MeshPhysicalMaterial({
-        color: 0x385f70,
-        roughness: 0.22,
-        metalness: 0.3,
-        clearcoat: 1,
-      }),
-    );
-    lake.rotation.x = -Math.PI / 2;
-    lake.position.set(-930, -55, 320);
-    lake.name = "Highland lake";
-    root.add(lake);
-  }
   return root;
 }

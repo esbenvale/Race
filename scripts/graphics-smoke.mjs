@@ -185,7 +185,7 @@ try {
           g.fixedStep(1 / 120);
           g.fixedStep(1 / 120);
           g.models[0].animate(b, 1, 0, 1 / 60);
-          g.graphics.raceCamera(b, 1 / 60);
+          g.graphics.raceCamera(b, 1 / 60, false, g.models[0].viewPose);
           peakSlide = Math.max(peakSlide, Math.abs(b.sideSpeed));
         }
         const camera = g.graphics.camera,
@@ -236,8 +236,10 @@ try {
           moving.lean * direction > 0.005,
           `Live camera ${mode}/${side}: ${JSON.stringify(moving)}`,
         );
+      // First-person deliberately follows the displayed heading without lag;
+      // its forward ray and camera-heading ray must now agree, not sweep aside.
       assert(
-        moving.path * direction > 0,
+        mode === 2 ? Math.abs(moving.path) < 1e-8 : moving.path * direction > 0,
         `Following camera path ${mode}/${side}: ${JSON.stringify(moving)}`,
       );
     }
@@ -274,7 +276,7 @@ try {
       assisted: true,
     };
     for (let i = 0; i < 10; i++) g.fixedStep(1 / 120);
-    g.graphics.raceCamera(b, 1 / 60);
+    g.graphics.raceCamera(b, 1 / 60, false, g.models[0].viewPose);
     return {
       terrainCollider: !!g.collision.terrainCollider,
       bodyHeight: b.y,

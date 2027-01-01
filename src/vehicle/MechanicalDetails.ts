@@ -1,3 +1,4 @@
+import { cockpitLayout } from "./BikeArchitecture";
 import * as T from "three";
 import type { Build } from "../core/config";
 type Materials = {
@@ -133,29 +134,32 @@ export function addMechanicalDetails(
       "Knurled rearset footpeg",
     );
     // Lever pivots, curved brake/clutch blades and switchgear, steer with bars.
-    const x = side * (build.bike === "Naked" ? 0.38 : 0.3),
-      barY = build.bike === "Naked" ? 1.24 : 1.12;
+    const layout = cockpitLayout(build.bike),
+      x = side * layout.gripX,
+      barY = layout.gripY,
+      barZ = layout.gripZ;
     const switchgear = new T.Mesh(new T.BoxGeometry(0.035, 0.04, 0.039), black);
-    switchgear.position.set(x - side * 0.055, barY, 0.48);
+    switchgear.position.set(x - side * 0.055, barY, barZ);
     front.add(switchgear);
     pipe(
       front,
       [
-        [x - side * 0.09, barY, 0.49],
-        [x - side * 0.025, barY - 0.006, 0.545],
-        [x + side * 0.035, barY - 0.015, 0.54],
+        [x - side * 0.09, barY, barZ + 0.01],
+        [x - side * 0.025, barY - 0.006, barZ + 0.065],
+        [x + side * 0.035, barY - 0.015, barZ + 0.06],
       ],
       0.006,
       silver,
       side > 0 ? "Front brake lever" : "Clutch lever",
     );
-    bolt(front, x - side * 0.09, barY + 0.017, 0.49, "y");
+    bolt(front, x - side * 0.09, barY + 0.017, barZ + 0.01, "y");
   }
   const reservoir = new T.Mesh(
     new T.CylinderGeometry(0.024, 0.021, 0.036, 24),
     black,
   );
-  reservoir.position.set(0.19, build.bike === "Naked" ? 1.28 : 1.16, 0.49);
+  const layout = cockpitLayout(build.bike);
+  reservoir.position.set(0.19, layout.gripY + 0.04, layout.gripZ + 0.01);
   front.add(reservoir);
   // Dark radiator core in a metal surround with fine horizontal fins.
   const radiator = new T.Group();

@@ -1,8 +1,8 @@
 import * as T from "three";
 /** Tire carcass around the wheel axle (X). Cross-section follows a rounded
  * tread crown, sidewall and bead rather than a circular doughnut. */
-export function tireCarcass(front: boolean) {
-  const width = front ? 0.064 : 0.092;
+export function tireCarcass(front: boolean, rearWidth = 0.092) {
+  const width = front ? 0.064 : rearWidth;
   const profile = [
     [-0.82, 0.213],
     [-0.99, 0.238],

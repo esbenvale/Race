@@ -1,0 +1,24 @@
+[
+  {
+    "file": "rider-head.glb",
+    "source": "assets/characters/ojol_rider/ojol_rider_no_jacket.glb",
+    "license": "MIT",
+    "creator": "Microsoft Rocketbox / Asia 3D Assets contributors",
+    "modifications": "Extracted head_main primitive only; rigid head-bone binding replaces original face rig; fitted to existing helmet. Body, animations, original helmet and other textures omitted.",
+    "repo": "PandhuWibowo/asia-3d-assets",
+    "ref": "a29684a11f6a017744e3649552e932bbcfac76cf",
+    "bytes": 839884,
+    "sha256": "7084a791af2b3dcaa36cfcf52b20b880a4717e671ef21ce01c6bae9c48c5df40"
+  },
+  {
+    "file": "brake-caliper.glb",
+    "source": "assets/parts/motorcycle_brake_caliper/motorcycle_brake_caliper_lod1.glb",
+    "license": "CC-BY-4.0",
+    "creator": "Pandhu Wibowo / Asia 3D Assets contributors",
+    "modifications": "Unmodified source file, renamed. Runtime fitting and material customization.",
+    "repo": "PandhuWibowo/asia-3d-assets",
+    "ref": "a29684a11f6a017744e3649552e932bbcfac76cf",
+    "bytes": 116752,
+    "sha256": "0fc7ae5509e0855742f59f49407b0daa0f9ffd48cdfc4b53d1f82b5c580215fd"
+  }
+]

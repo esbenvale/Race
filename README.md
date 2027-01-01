@@ -1,10 +1,10 @@
 # RACE — Find your limit.
 
-A playable single-player WebGL motorcycle racing game, built in the repository root with **Three.js, TypeScript, Rapier 3D, and Vite**. Includes original procedural motorcycles and skeletal riders, eight fictional circuits, a working 3D garage, local photographic PBR assets, HDR lighting, and synthesized audio. No paid assets, player accounts, API keys, or runtime third-party asset services are required.
+A playable single-player WebGL motorcycle racing game, built in the repository root with **Three.js, TypeScript, Rapier 3D, and Vite**. Includes original procedural motorcycles and skeletal riders with licensed imported head/caliper components, eight fictional circuits, a working 3D garage, local photographic PBR assets, HDR lighting, and synthesized audio. No paid assets, player accounts, API keys, or runtime third-party asset services are required.
 
 **[Play RACE in your browser](https://esbenvale.github.io/Race/)** · Keyboard, gamepad, and landscape touch controls
 
-The package version is **1.6.0 — Midnight District**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
+The package version is **1.8.0 — Racing Mechanics**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
 
 ## At a glance
 
@@ -23,6 +23,39 @@ The package version is **1.6.0 — Midnight District**. The in-game badge also s
 ## Credits
 
 The **Credits** navigation tab acknowledges contributors, including **Vaelric — Game Testing and Suggestions**. Add future contributors to `src/ui/Credits.ts`; the screen renders the list automatically. Third-party asset and license acknowledgements remain linked separately. `npm run test:credits` verifies navigation and responsive layouts.
+
+## Racing Mechanics — v1.8.0
+
+- **Naked styling preserved.** Superbike has a broad aero nose, lateral aerofoils, split-tail vents, lower/wider clip-ons, seven-pair forged spokes and a wider rear tire. Supersport has a narrower twin-intake nose, exposed subframe rails, side louvers, taller/narrower clip-ons, six-pair forged spokes and a slimmer rear tire. Existing rim/paint/exhaust/other garage choices remain functional.
+- **Coordinated steering:** sporting front wheels/forks/bars turn about a raked steering-head axis; grip IK uses that same transform. Fork sliders move the wheel, mudguard and calipers without lifting the clip-ons. Wheel rolling remains consistent with forward travel.
+- **First person:** camera anchor/heading/bank/pitch now read the displayed, interpolated bike pose. Removed artificial high-speed cockpit vibration and limited speed FOV expansion to nine degrees. Chase/cinematic views remain available.
+- **Handling:** speed-dependent bank authority gives small low-speed banks and deeper racing-speed lean, with an assisted tire-grip limit. Low-speed yaw direction corrected; rivals use the same updated bank authority. This remains a simplified motorcycle solver, not a full racing-simulator chassis model.
+- **Contacts/crashes:** streamed imported-tree placements now also create bounded trunk cylinders, evicted with the rendered tiles. Bike collision shape includes chassis, wheels and an attached rider capsule. Released rider limbs use terrain/PBD plus trunk constraints, **not** a full Rapier ragdoll. Tree crowns remain non-solid; cylinders are not triangle-mesh tree colliders.
+- **Visible cosmetic damage:** bounded fairing/nose dents and paint/leather abrasions accumulate from impacts. Recovery retains them, a fresh race clears them, and replay scrubbing restores their recorded state. No gore, detached parts or mechanical damage simulation.
+- **Licensed internet components:** a photographic-textured Rocketbox head fitted inside the existing helmet and an imported brake caliper on the sporting bikes. These are **not complete imported racing motorcycles or full imported rider replacements**. Two small templates are fetched once per session, with owner-local geometry/materials and shared reference-counted textures. Same components on desktop/mobile; fallback details remain usable if loading fails. See [model manifest](public/assets/models/bike/MANIFEST.json) and [attributions](public/assets/CREDITS.md).
+- Reproduce with `npm run assets:bikes`. `npm run test:bikes` checks actual GLB loading, steering/grip alignment, first-person interpolation and shader compilation, and writes inspection captures into ignored `.artifacts/`. Automated headless checks are not a physical Android FPS benchmark or a claim of commercial-game visual parity.
+
+## Regional Roads — all seven daylight maps
+
+The city pass now has a location-specific counterpart on every other route:
+
+| Route | New roadside treatment | Daylight direction |
+| --- | --- | --- |
+| Valle Veloce | Shuttered Tuscan farmhouses, tiled roofs, vineyard trellises, pergolas and stone terraces | Warm late afternoon |
+| Col de l’Aigle | Timber chalets, balconies, avalanche fences and masonry foundations | Clear, cool alpine morning |
+| Costa del Sol | Pale villas, blue shutters, terrace balustrades, tables and parasols | Atlantic afternoon |
+| Sierra Kartódromo | Paddock garages, shutter slats, striped shade canopies, tyre stacks and flags | Andalusian golden hour |
+| Blackwood Endurance | Cottages, dry-stone enclosures, timber fencing and log stacks | Soft Border daylight |
+| Red Mesa Run | Irregular layered rock masses, ribbed cacti and occasional service canopies | Warm canyon evening |
+| Fjordline Tourist | Timber lodges, red trim, balconies, viewing decks and trail shelters | Cool Nordic daylight |
+
+Each daylight profile sets sun/fill colors and intensities, direction, exposure, environment strength, fog and mist. The existing pure-sky HDR is shared; these are art-directed lighting rigs, **not seven newly captured HDRIs**. The city keeps its separate night rig. Rider improvements from 1.6.0 apply everywhere.
+
+Regional kits are instanced inside local factories, use the same geometry on PC/mobile, reject road-overlapping or excessively sloped footprints, and keep the existing **160-chunk** residency cap. Six additional pinned CC0 photographic Rock004/Wood001 maps provide world-scaled stone/timber detail. Buildings and cacti remain original procedural meshes, not scanned assets. Existing imported nature models are retained.
+
+Mountain rails/curbs now span their real banked road-edge endpoints instead of stepping through horizontal segments. Terrain uses denser distance LODs and blends nearby road elevations outside the immediate shoulder to reduce cliffs between tight hairpins. The fjord lake now has an excavated basin below its water plane; ocean/lake materials add analytic moving ripples, not fluid simulation or live planar reflections.
+
+`npm run test:regions` renders every daylight route in Low landscape-touch and High desktop-size views, checks regional kit parity, loaded maps and rendering errors, and saves chase/roadside captures under ignored `.artifacts/`. It freezes gameplay for repeatable inspection; it is **not a device-FPS or handling benchmark**. `npm run assets:regions` reproduces the six source images; hashes/licenses are in [`regional/MANIFEST.json`](public/assets/regional/MANIFEST.json). These remain incremental visual improvements, not commercial-game parity; physical Android performance is unverified.
 
 ## Midnight District city update
 
@@ -73,7 +106,7 @@ The **Credits** navigation tab acknowledges contributors, including **Vaelric �
 - **Wet road reflections:** Three.js screen-space ray-marched reflections are restricted to resident road surfaces. Rays use the current speed-FOV projection every frame. Screen-space hits can reflect the visible bike and scene; off-screen/occluded objects cannot be reflected by SSR and use environment lighting instead. Wet surface and SSR toggles are independent.
 - **Spray / atmosphere / grade:** bounded particles from front/rear tire contact points when the road is wet; depth-aware ray-marched height fog (available in Auto/High rather than High only); selectable Natural/Cinema/Neutral linear-light color grading before the output transform. Wet surface/spray are visual effects, not calibrated wet-tire or rainfall physics.
 
-**Asset provenance:** terrain and roadside shoulders use matching photographic PBR sets at consistent world scale. [`public/assets/TEXTURES.json`](public/assets/TEXTURES.json) records pinned sources, CC0 licenses, file sizes and verified SHA-256 hashes for **15 asphalt/ground/leather maps**. Bark, rock and HDR credits are documented separately in [`CREDITS.md`](public/assets/CREDITS.md). Color maps use sRGB; normal/roughness maps are linear data. Nearby trees and boulders now use imported geometry with a separate [manifest](public/assets/models/nature/MANIFEST.json); motorcycles/riders remain procedural. See the license/provenance distinctions in the credits.
+**Asset provenance:** terrain and roadside shoulders use matching photographic PBR sets at consistent world scale. [`public/assets/TEXTURES.json`](public/assets/TEXTURES.json) records pinned sources, CC0 licenses, file sizes and verified SHA-256 hashes for **15 asphalt/ground/leather maps**. Bark, rock and HDR credits are documented separately in [`CREDITS.md`](public/assets/CREDITS.md). Color maps use sRGB; normal/roughness maps are linear data. Nearby trees and boulders now use imported geometry with a separate [manifest](public/assets/models/nature/MANIFEST.json); motorcycles/riders remain primarily procedural, with the imported head/caliper components described above. See the license/provenance distinctions in the credits.
 
 Near-player factories, speed look-ahead, residency limits and disposal remain in place. Low quality retains the same mesh/texture assets but bypasses SSR, volumetric postprocessing, grading and dynamic shadows. Heavy effects are optional; no physical-device performance or photorealism claim is made.
 
@@ -236,7 +269,7 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 
 ## Verification
 
-**176 automated tests across 16 test files** cover:
+**221 automated tests across 21 test files** cover:
 
 - Engine/gear behavior, deterministic stepping, countersteering, force-driven cornering.
 - Screen-space left/right travel for keyboard, touch and gamepad at three headings, including the original reversed-steering regression.

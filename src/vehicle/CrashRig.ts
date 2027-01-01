@@ -69,7 +69,11 @@ export class CrashRig {
       length: this.points[a].distanceTo(this.points[b]),
     }));
   }
-  update(dt: number, height: (x: number, z: number) => number) {
+  update(
+    dt: number,
+    height: (x: number, z: number) => number,
+    contact?: (point: T.Vector3, radius: number) => boolean,
+  ) {
     if (!this.active) return;
     // Fixed Verlet step: stable across render rates; cap catch-up after tab stalls.
     const steps = Math.max(1, Math.ceil(clamp(dt, 0, 1 / 15) * 120)),
@@ -110,6 +114,11 @@ export class CrashRig {
         for (let i = 0; i < 15; i++) {
           const p = this.points[i],
             floor = this.floors[i];
+          if (contact?.(p, i === 14 ? 0.16 : i < 2 ? 0.13 : 0.07)) {
+            this.previous[i].x = p.x;
+            this.previous[i].z = p.z;
+            if (iteration === 9) this.contacts++;
+          }
           if (p.y < floor) {
             p.y = floor;
             if (iteration === 9) {

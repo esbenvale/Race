@@ -1,4 +1,5 @@
 import * as T from "three";
+import { ROUTE_LOOKS, type RouteLook } from "../world/RouteLook";
 import { cityEnvironment } from "./CityEnvironment";
 import { configureNatureModels } from "../world/NatureModels";
 import { ColorGradePass } from "./ColorGrade";
@@ -51,6 +52,8 @@ export class Graphics {
   headlamp = new T.SpotLight(0xe3efff, 400, 48, 0.36, 0.65, 2);
   bloom: UnrealBloomPass;
   night = false;
+  routeLook?: RouteLook;
+  sunOffset = new T.Vector3(-60, 110, 50);
   racing = false;
   groundHeight = 0;
   terrain?: Heightfield;
@@ -334,7 +337,9 @@ export class Graphics {
     this.fill.intensity = 0.25;
     this.renderer.toneMappingExposure = 0.95;
   }
-  race(sky: number, night = false) {
+  race(sky: number, night = false, routeId = "") {
+    this.routeLook = night ? undefined : ROUTE_LOOKS[routeId];
+    this.sunOffset.fromArray(this.routeLook?.direction ?? [-60, 110, 50]);
     this.racing = true;
     this.night = night;
     this.sun.color.setHex(night ? 0xa9bfdf : 0xfff1d6);
@@ -375,6 +380,23 @@ export class Graphics {
     this.sun.intensity = night ? 0.38 : 2.6;
     this.fill.intensity = night ? 0.45 : 0.65;
     this.renderer.toneMappingExposure = night ? 1.05 : 0.9;
+    const look = this.routeLook;
+    if (look) {
+      this.sun.color.setHex(look.sun);
+      this.fill.color.setHex(look.fill);
+      this.fill.groundColor.setHex(look.ground);
+      this.sun.intensity = look.sunPower;
+      this.fill.intensity = look.fillPower;
+      this.renderer.toneMappingExposure = look.exposure;
+      this.volume.uniforms.density.value = look.mist;
+      (this.scene.fog as T.FogExp2).density = look.haze;
+    }
+    (this.sky.material as T.ShaderMaterial).uniforms.sun.value
+      .copy(this.sunOffset)
+      .normalize();
+    this.volume.uniforms.sunColor.value
+      .copy(this.sun.color)
+      .multiplyScalar(this.sun.intensity * 0.65);
     this.applyOutdoorLight();
   }
   applyOutdoorLight() {
@@ -386,7 +408,7 @@ export class Graphics {
     }
     if (!this.hdrEnvironment || !this.hdrSky) return;
     this.scene.environment = this.hdrEnvironment.texture;
-    this.scene.environmentIntensity = this.night ? 0.2 : 0.48;
+    this.scene.environmentIntensity = this.routeLook?.environment ?? 0.48;
     if (!this.night) {
       this.scene.background = null;
       this.sky.visible = true;
@@ -417,7 +439,17 @@ export class Graphics {
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(this.target);
   }
-  raceCamera(b: Motorcycle, dt: number, replay = false) {
+  raceCamera(
+    b: Motorcycle,
+    dt: number,
+    replay = false,
+    visual?: {
+      position: T.Vector3;
+      heading: number;
+      lean: number;
+      pitch: number;
+    },
+  ) {
     this.camera.clearViewOffset();
     this.dof.enabled = replay && !this.low;
     (this.dof.uniforms as any).focus.value = 8;
@@ -431,8 +463,16 @@ export class Graphics {
       this.cameraHeading = b.heading;
       this.cameraHeadingReady = true;
     }
-    this.cameraHeading +=
-      wrapAngle(b.heading - this.cameraHeading) * (1 - Math.exp(-dt * 11));
+    const viewHeading = visual?.heading ?? b.heading;
+    if (effectiveMode === 2 && !replay) this.cameraHeading = viewHeading;
+    else
+      this.cameraHeading +=
+        wrapAngle(viewHeading - this.cameraHeading) * (1 - Math.exp(-dt * 11));
+    const anchor =
+      effectiveMode === 2 && visual
+        ? visual.position
+        : new T.Vector3(b.x, b.y, b.z);
+    const viewLean = effectiveMode === 2 ? (visual?.lean ?? b.lean) : b.lean;
     const h = this.cameraHeading,
       forward = new T.Vector3(Math.sin(h), 0, Math.cos(h));
     let offset = new T.Vector3(),
@@ -441,17 +481,18 @@ export class Graphics {
     const mode = replay ? 3 : effectiveMode;
     if (mode !== 3) {
       const rig = ridingCameraPose(
-        new T.Vector3(b.x, b.y, b.z),
+        anchor,
         h,
         b.speed,
         mode,
-        b.lean,
+        viewLean,
         b.acceleration,
         this.cinemaTime,
         this.options.speedSense,
         b.build.bike === "Naked",
+        mode === 2 ? (visual?.pitch ?? b.pitch) : 0,
       );
-      offset.copy(rig.eye).sub(new T.Vector3(b.x, b.y, b.z));
+      offset.copy(rig.eye).sub(anchor);
       target.copy(rig.target);
     }
     if (mode === 3) {
@@ -463,7 +504,7 @@ export class Graphics {
       );
       target.addScaledVector(forward, 1.5);
     }
-    const desired = new T.Vector3(b.x, b.y, b.z).add(offset),
+    const desired = anchor.clone().add(offset),
       k = mode === 2 ? 25 : mode === 3 ? 3 : 6;
     if (this.camera.position.distanceTo(desired) > 70)
       this.camera.position.copy(desired);
@@ -484,7 +525,7 @@ export class Graphics {
     }
     this.camera.up.set(0, 1, 0);
     if (mode === 2) {
-      const roll = b.lean * 0.16 * this.options.speedSense;
+      const roll = viewLean * 0.22;
       this.camera.up.addScaledVector(
         new T.Vector3(-Math.cos(h), 0, Math.sin(h)),
         Math.sin(roll),
@@ -511,7 +552,11 @@ export class Graphics {
       modeChanged,
     );
     this.sun.target.position.set(b.x, b.y, b.z);
-    this.sun.position.set(b.x - 60, b.y + 110, b.z + 50);
+    this.sun.position.set(
+      b.x + this.sunOffset.x,
+      b.y + this.sunOffset.y,
+      b.z + this.sunOffset.z,
+    );
     this.sky.position.set(b.x, 0, b.z);
     this.headlamp.visible = this.night && this.racing && b.build.lights;
     this.headlamp.castShadow = !this.low && this.options.shadows;

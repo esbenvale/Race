@@ -29,7 +29,7 @@ export class Replay {
   duration = 0;
   readonly markers: { time: number; label: string }[] = [];
   constructor(public bikes: number) {
-    this.stride = bikes * 22;
+    this.stride = bikes * 24;
     this.data = new Float32Array(this.capacity * this.stride);
   }
   get endTime() {
@@ -75,6 +75,8 @@ export class Replay {
         b.brakeInput,
         b.slip,
         b.acceleration,
+        b.damage,
+        b.impactSide,
       ])
         this.data[i++] = v;
   }
@@ -85,8 +87,8 @@ export class Replay {
       next = Math.min(frame + 1, this.count - 1),
       alpha = pos - frame;
     bikes.forEach((b, n) => {
-      const i = frame * this.stride + n * 22,
-        j = next * this.stride + n * 22;
+      const i = frame * this.stride + n * 24,
+        j = next * this.stride + n * 24;
       const value = (k: number) =>
           lerp(this.data[i + k], this.data[j + k], alpha),
         discrete = (k: number) => this.data[i + k];
@@ -114,6 +116,8 @@ export class Replay {
       b.brakeInput = value(19);
       b.slip = value(20);
       b.acceleration = value(21);
+      b.damage = discrete(22);
+      b.impactSide = discrete(23);
       b.recoveryTime = 0;
       b.recoveryLean = 0;
       b.snapshot();

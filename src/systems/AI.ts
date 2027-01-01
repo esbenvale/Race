@@ -1,3 +1,4 @@
+import { leanAuthority } from "../physics/Cornering";
 import type { RouteEvents } from "../world/RouteEvents";
 import type { RoadPoint } from "../world/Track";
 import { Track } from "../world/Track";
@@ -205,7 +206,12 @@ export class RacerAI {
     const lean = Math.atan(
       (2 * Math.sin(error) * Math.max(v * v, 20)) / (look * 9.81),
     );
-    const steer = clamp(lean / 1.02 + (lean + b.lean) * 0.27, -1, 1);
+    const steer = clamp(
+      lean / Math.max(0.2, leanAuthority(v, b.spec.grip)) +
+        (lean + b.lean) * 0.27,
+      -1,
+      1,
+    );
     const err = safeSpeed - v;
     // Share the friction circle: do not demand full engine torque or brake force
     // while the contact patches are already generating cornering force.

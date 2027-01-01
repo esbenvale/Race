@@ -90,6 +90,19 @@ try {
       return ready;
     });
     await page.evaluate(() => window.__RACE__.graphics.draw(0.016));
+    if (bike !== "Naked")
+      await page.waitForFunction(
+        () =>
+          window.__RACE__.preview.rider.group.userData.importedHead &&
+          window.__RACE__.preview.front.userData.importedCalipers,
+      );
+    design.vertices = await page.evaluate(() => {
+      let vertices = 0;
+      window.__RACE__.preview.root.traverse((o) => {
+        if (o.isMesh) vertices += o.geometry.attributes.position.count;
+      });
+      return vertices;
+    });
     designs.push(design);
     if (process.env.SCREENSHOTS)
       await page.screenshot({
@@ -125,6 +138,11 @@ try {
     `http://127.0.0.1:${server.httpServer.address().port}/Race/`,
   );
   await touch.waitForFunction(() => !!window.__RACE__?.graphics.hdrEnvironment);
+  await touch.waitForFunction(
+    () =>
+      window.__RACE__.preview.rider.group.userData.importedHead &&
+      window.__RACE__.preview.front.userData.importedCalipers,
+  );
   const mobileModel = await touch.evaluate(() => {
     const g = window.__RACE__;
     g.disposed = true;
