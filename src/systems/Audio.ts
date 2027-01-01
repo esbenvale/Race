@@ -11,6 +11,7 @@ export class RaceAudio {
   tire!: GainNode;
   filter!: BiquadFilterNode;
   volume = 0.5;
+  windFilter!: BiquadFilterNode;
   lastGear = 1;
   enabled = false;
   async unlock() {
@@ -50,7 +51,7 @@ export class RaceAudio {
       return s;
     };
     this.wind = ctx.createGain();
-    const windFilter = ctx.createBiquadFilter();
+    const windFilter = (this.windFilter = ctx.createBiquadFilter());
     windFilter.type = "lowpass";
     windFilter.frequency.value = 550;
     noise().connect(windFilter).connect(this.wind).connect(this.master);
@@ -79,7 +80,9 @@ export class RaceAudio {
       t,
       0.08,
     );
-    this.wind.gain.setTargetAtTime(clamp(b.speed / 100, 0, 1) * 0.32, t, 0.12);
+    const air = clamp(b.speed / 75, 0, 1);
+    this.wind.gain.setTargetAtTime(air * air * 0.42, t, 0.12);
+    this.windFilter.frequency.setTargetAtTime(400 + air * 2100, t, 0.15);
     this.tire.gain.setTargetAtTime(
       clamp(b.slip * 0.11 + (b.acceleration < -6 ? 0.035 : 0), 0, 0.2),
       t,

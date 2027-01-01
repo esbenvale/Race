@@ -1,0 +1,150 @@
+import * as T from "three";
+import type { WorldStream } from "./WorldStream";
+
+const texturePools = new WeakMap<WorldStream, Map<string, T.Texture>>();
+
+/** Local, attributed photo-based PBR maps. No third-party runtime requests. */
+export function photoTexture(
+  path: string,
+  stream: WorldStream,
+  color = false,
+  repeat = 1,
+) {
+  if (typeof document === "undefined" || stream.disposed) return null;
+  let pool = texturePools.get(stream);
+  if (!pool) {
+    pool = new Map();
+    texturePools.set(stream, pool);
+  }
+  const key = `${path}:${color}:${repeat}`;
+  if (pool.has(key)) return pool.get(key)!;
+  const texture = new T.TextureLoader().load(
+    `${import.meta.env.BASE_URL}assets/${path}`,
+  );
+  texture.colorSpace = color ? T.SRGBColorSpace : T.NoColorSpace;
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.repeat.set(repeat, repeat);
+  texture.anisotropy = 8;
+  pool.set(key, texture);
+  return stream.retain(texture);
+}
+export function asphaltMaterial(stream: WorldStream) {
+  const wetness = { value: 1 };
+  const roughness = photoTexture("pbr/asphalt-roughness.jpg", stream);
+  const mat = stream.retain(
+    new T.MeshPhysicalMaterial({
+      map: photoTexture("pbr/asphalt-color.jpg", stream, true),
+      roughnessMap: roughness,
+      normalMap: photoTexture("pbr/asphalt-normal.jpg", stream),
+      normalScale: new T.Vector2(0.65, 0.65),
+      color: 0xbcbcbc,
+      roughness: 1,
+      metalness: 0,
+      clearcoat: 1,
+      clearcoatRoughness: 0.12,
+    }),
+  );
+  mat.name = "Photo-based asphalt / wet dielectric coat";
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.roadWetness = wetness;
+    shader.fragmentShader =
+      "uniform float roadWetness;\n" + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+      float roadX=vMapUv.x*3.;
+      float laneWear=exp(-pow((abs(roadX)-1.25)/.8,2.));
+      diffuseColor.rgb *= (1.-laneWear*.09) * mix(1.,.51,roadWetness);
+    `,
+      )
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+      float puddle=smoothstep(-.25,.55,sin(vMapUv.x*4.7+sin(vMapUv.y*.29))*sin(vMapUv.y*.63));
+      roughnessFactor=mix(max(.72,roughnessFactor),mix(.3,.075,puddle),roadWetness);
+    `,
+      );
+  };
+  return {
+    material: mat,
+    setWet(wet: boolean) {
+      wetness.value = wet ? 1 : 0;
+      const coat = wet ? 1 : 0;
+      if (mat.clearcoat !== coat) {
+        mat.clearcoat = coat;
+        mat.needsUpdate = true;
+      }
+    },
+  };
+}
+
+export type GroundSurface = "grass" | "gravel" | "sand";
+export function groundSurface(id: string, biome?: string): GroundSurface {
+  return biome === "desert" || id === "coastal"
+    ? "sand"
+    : id === "metro"
+      ? "gravel"
+      : "grass";
+}
+
+/** Complete photographic albedo/GL-normal/roughness sets, tiled in metres.
+ * A shared world projection keeps neighbouring terrain chunks from restarting
+ * their texture coordinates or stretching an image across a whole mountain.
+ */
+export function groundMaterial(
+  stream: WorldStream,
+  surface: GroundSurface,
+  worldAligned = false,
+  snow = false,
+) {
+  const mat = stream.retain(
+    new T.MeshStandardMaterial({
+      name: `Photographic ${surface} PBR`,
+      map: photoTexture(`pbr/${surface}/color.jpg`, stream, true),
+      normalMap: photoTexture(`pbr/${surface}/normal.jpg`, stream),
+      roughnessMap: photoTexture(`pbr/${surface}/roughness.jpg`, stream),
+      normalScale: new T.Vector2(
+        surface === "gravel" ? 0.8 : 0.55,
+        surface === "gravel" ? 0.8 : 0.55,
+      ),
+      roughness: 1,
+      metalness: 0,
+      vertexColors: worldAligned,
+    }),
+  );
+  mat.userData.photoSurface = surface;
+  if (worldAligned) {
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        "varying vec3 terrainWorld;\n" + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <uv_vertex>",
+        `#include <uv_vertex>
+        terrainWorld=(modelMatrix*vec4(position,1.)).xyz;
+        #ifdef USE_MAP
+          vMapUv=terrainWorld.xz*.25;
+        #endif
+        #ifdef USE_NORMALMAP
+          vNormalMapUv=terrainWorld.xz*.25;
+        #endif
+        #ifdef USE_ROUGHNESSMAP
+          vRoughnessMapUv=terrainWorld.xz*.25;
+        #endif
+      `,
+      );
+      if (snow) {
+        shader.fragmentShader =
+          "varying vec3 terrainWorld;\n" + shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.84,.88),smoothstep(160.,245.,terrainWorld.y)*.95);
+        `,
+        );
+      }
+    };
+    mat.customProgramCacheKey = () => `photo-ground-world-${surface}-${snow}`;
+  }
+  return mat;
+}

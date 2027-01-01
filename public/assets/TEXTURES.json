@@ -1,0 +1,134 @@
+[
+  {
+    "file": "pbr/asphalt-color.jpg",
+    "set": "asphalt_02",
+    "channel": "color",
+    "creator": "Rob Tuytel / Poly Haven",
+    "license": "CC0-1.0",
+    "original": "https://polyhaven.com/a/asphalt_02",
+    "distribution": "https://github.com/zuujis-cc0/polyhaven-textures-asphalt-and-bitumen/blob/a6078abb83dd42a754203a3df95007e2735b0159/asphalt_02/1k/asphalt_02_diff_1k.jpg",
+    "sha256": "1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed",
+    "bytes": 731707
+  },
+  {
+    "file": "pbr/asphalt-normal.jpg",
+    "set": "asphalt_02",
+    "channel": "normal",
+    "creator": "Rob Tuytel / Poly Haven",
+    "license": "CC0-1.0",
+    "original": "https://polyhaven.com/a/asphalt_02",
+    "distribution": "https://github.com/zuujis-cc0/polyhaven-textures-asphalt-and-bitumen/blob/a6078abb83dd42a754203a3df95007e2735b0159/asphalt_02/1k/asphalt_02_nor_gl_1k.jpg",
+    "sha256": "42a1c381b53204e83a982db2864479a30bc127bbdeebb1006f8ee51bff099df3",
+    "bytes": 1240122
+  },
+  {
+    "file": "pbr/asphalt-roughness.jpg",
+    "set": "asphalt_02",
+    "channel": "roughness",
+    "creator": "Rob Tuytel / Poly Haven",
+    "license": "CC0-1.0",
+    "original": "https://polyhaven.com/a/asphalt_02",
+    "distribution": "https://github.com/zuujis-cc0/polyhaven-textures-asphalt-and-bitumen/blob/a6078abb83dd42a754203a3df95007e2735b0159/asphalt_02/1k/asphalt_02_rough_1k.jpg",
+    "sha256": "70ba3edc65525eb4dc366cf010ca7ae0bd34e0251ff0225c2dad627a873d0712",
+    "bytes": 544032
+  },
+  {
+    "file": "pbr/gravel/color.jpg",
+    "set": "bicolour_gravel",
+    "channel": "color",
+    "creator": "Dimitrios Savva / Poly Haven",
+    "license": "CC0-1.0",
+    "original": "https://polyhaven.com/a/bicolour_gravel",
+    "distribution": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain/blob/66e5a39d73bd7d1885ed74c5f93bc62cc9e568c0/bicolour_gravel/1k/bicolour_gravel_diff_1k.jpg",
+    "sha256": "95301f134ad5dcc51442d23f901220743bba63d17e306b5c4131668d4d87d82f",
+    "bytes": 1293818
+  },
+  {
+    "file": "pbr/gravel/normal.jpg",
+    "set": "bicolour_gravel",
+    "channel": "normal",
+    "creator": "Dimitrios Savva / Poly Haven",
+    "license": "CC0-1.0",
+    "original": "https://polyhaven.com/a/bicolour_gravel",
+    "distribution": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain/blob/66e5a39d73bd7d1885ed74c5f93bc62cc9e568c0/bicolour_gravel/1k/bicolour_gravel_nor_gl_1k.jpg",
+    "sha256": "09c04d9625c5dcf2debde0412c26784593ba863f58cde14ac5a186e6f411b034",
+    "bytes": 1405998
+  },
+  {
+    "file": "pbr/gravel/roughness.jpg",
+    "set": "bicolour_gravel",
+    "channel": "roughness",
+    "creator": "Dimitrios Savva / Poly Haven",
+    "license": "CC0-1.0",
+    "original": "https://polyhaven.com/a/bicolour_gravel",
+    "distribution": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain/blob/66e5a39d73bd7d1885ed74c5f93bc62cc9e568c0/bicolour_gravel/1k/bicolour_gravel_rough_1k.jpg",
+    "sha256": "7f9c1d311ab723a9c0024e7eceeb2ad29d33eaf89c08fcabf29f0539683bc11c",
+    "bytes": 819517
+  },
+  {
+    "file": "pbr/sand/color.jpg",
+    "set": "coast_sand_01",
+    "channel": "color",
+    "creator": "Rob Tuytel / Poly Haven",
+    "license": "CC0-1.0",
+    "original": "https://polyhaven.com/a/coast_sand_01",
+    "distribution": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain/blob/66e5a39d73bd7d1885ed74c5f93bc62cc9e568c0/coast_sand_01/1k/coast_sand_01_diff_1k.jpg",
+    "sha256": "58af2e40100f7f405703a86d593af64379f822c4786850def23ecfc921450d54",
+    "bytes": 960614
+  },
+  {
+    "file": "pbr/sand/normal.jpg",
+    "set": "coast_sand_01",
+    "channel": "normal",
+    "creator": "Rob Tuytel / Poly Haven",
+    "license": "CC0-1.0",
+    "original": "https://polyhaven.com/a/coast_sand_01",
+    "distribution": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain/blob/66e5a39d73bd7d1885ed74c5f93bc62cc9e568c0/coast_sand_01/1k/coast_sand_01_nor_gl_1k.jpg",
+    "sha256": "fe4d045aec99e71e80f682fcf0ad958d2dff1fe614b73178b304d1bac047b54a",
+    "bytes": 1146826
+  },
+  {
+    "file": "pbr/sand/roughness.jpg",
+    "set": "coast_sand_01",
+    "channel": "roughness",
+    "creator": "Rob Tuytel / Poly Haven",
+    "license": "CC0-1.0",
+    "original": "https://polyhaven.com/a/coast_sand_01",
+    "distribution": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain/blob/66e5a39d73bd7d1885ed74c5f93bc62cc9e568c0/coast_sand_01/1k/coast_sand_01_rough_1k.jpg",
+    "sha256": "cbc3e0bf2214e04318a643c9dc81f50f33cc5f7b935a20016c5d9efd9a6d1696",
+    "bytes": 383892
+  },
+  {
+    "file": "pbr/grass/color.jpg",
+    "set": "Grass001",
+    "channel": "color",
+    "creator": "ambientCG",
+    "license": "CC0-1.0",
+    "original": "https://ambientcg.com/a/Grass001",
+    "distribution": "https://github.com/zuujis-cc0/ambientcg-materials-grass/blob/17bf05d58901a9d712bf6ecd6f5342eb2f64194d/Grass001/1K-JPG/Grass001_1K-JPG_Color.jpg",
+    "sha256": "b9b6d61bc3b6137b868a3447eef18737896acd26d58fe2f4b83ce8c0e9d3f8ad",
+    "bytes": 1764300
+  },
+  {
+    "file": "pbr/grass/normal.jpg",
+    "set": "Grass001",
+    "channel": "normal",
+    "creator": "ambientCG",
+    "license": "CC0-1.0",
+    "original": "https://ambientcg.com/a/Grass001",
+    "distribution": "https://github.com/zuujis-cc0/ambientcg-materials-grass/blob/17bf05d58901a9d712bf6ecd6f5342eb2f64194d/Grass001/1K-JPG/Grass001_1K-JPG_NormalGL.jpg",
+    "sha256": "eef0b56db5f00a6fcb3d0e0f8463e4e141e88aa85b26527a04d617b75a4ab5d2",
+    "bytes": 2338245
+  },
+  {
+    "file": "pbr/grass/roughness.jpg",
+    "set": "Grass001",
+    "channel": "roughness",
+    "creator": "ambientCG",
+    "license": "CC0-1.0",
+    "original": "https://ambientcg.com/a/Grass001",
+    "distribution": "https://github.com/zuujis-cc0/ambientcg-materials-grass/blob/17bf05d58901a9d712bf6ecd6f5342eb2f64194d/Grass001/1K-JPG/Grass001_1K-JPG_Roughness.jpg",
+    "sha256": "8810effd44756341170d551501b7d0c645dc2395dbce46a8c7f1e61045258a06",
+    "bytes": 823623
+  }
+]

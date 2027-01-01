@@ -1,4 +1,5 @@
 import * as T from "three";
+import { groundMaterial, groundSurface } from "./PhotoMaterials";
 import { WorldStream } from "./WorldStream";
 import { clamp, lerp } from "../core/math";
 import type { Track } from "./Track";
@@ -138,11 +139,11 @@ export class Heightfield {
     geo.rotateX(-Math.PI / 2);
     const p = geo.attributes.position,
       colors = new Float32Array(p.count * 3);
-    const grass = new T.Color(this.track.info.ground).multiplyScalar(0.78),
+    const grass = new T.Color(0xf0eee5),
       rock = new T.Color(
-        this.track.info.biome === "desert" ? 0x996343 : 0x777b73,
+        this.track.info.biome === "desert" ? 0xdcc6ac : 0xbabdb7,
       ),
-      dry = new T.Color(0x9a936c),
+      dry = new T.Color(0xd8d3bf),
       color = new T.Color();
     for (let i = 0; i < p.count; i++) {
       const wx = x + p.getX(i),
@@ -175,26 +176,7 @@ export class Heightfield {
     const group = new T.Group();
     group.name = "Heightmap terrain / adaptive tessellation";
     const queue = stream || new WorldStream(group);
-    const mat = queue.retain(
-      new T.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.97,
-      }),
-    );
-    mat.onBeforeCompile = (shader) => {
-      shader.vertexShader =
-        "varying vec3 terrainWorld;\n" + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace(
-        "#include <worldpos_vertex>",
-        "#include <worldpos_vertex>\nterrainWorld = (modelMatrix * vec4(transformed, 1.)).xyz;",
-      );
-      shader.fragmentShader =
-        "varying vec3 terrainWorld;\n" + shader.fragmentShader;
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        "#include <color_fragment>\nfloat terrainGrain = sin(terrainWorld.x * 3.1 + sin(terrainWorld.z * 2.3)) * sin(terrainWorld.z * 4.3);\ndiffuseColor.rgb *= .95 + terrainGrain * .08 / (1. + length(vViewPosition) * .025);",
-      );
-    };
+    let mat: T.MeshStandardMaterial | undefined;
     const chunkSize = this.size / 8;
     for (let z = 0; z < 8; z++)
       for (let x = 0; x < 8; x++) {
@@ -202,6 +184,13 @@ export class Heightfield {
           wz = this.minZ + (z + 0.5) * chunkSize,
           radius = (chunkSize * Math.SQRT2) / 2;
         queue.add(`terrain:${x}:${z}`, group, wx, wz, radius, () => {
+          mat ??= groundMaterial(
+            queue,
+            groundSurface(this.track.info.id, this.track.info.biome),
+            true,
+            this.track.info.id === "alpine" ||
+              this.track.info.biome === "alpine",
+          );
           const lod = new T.LOD();
           lod.userData.terrainLOD = true;
           for (const [segments, distance] of [

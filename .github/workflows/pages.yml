@@ -31,6 +31,7 @@ jobs:
       # Serve only dist/ at /Race/ with no SPA fallback. Test the actual artifact.
       - run: npm run test:pages
       - run: npm run test:graphics
+      - run: npm run test:visuals
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

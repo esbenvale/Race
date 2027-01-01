@@ -1,3 +1,4 @@
+import { speedText, type SpeedUnit } from "../core/units";
 import * as T from "three";
 import { microSurface } from "./Surfaces";
 import type { Build } from "../core/config";
@@ -193,6 +194,7 @@ export class Rider {
       geo.setAttribute("skinIndex", new T.Uint16BufferAttribute(idx, 4));
       geo.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));
       const mesh = new T.SkinnedMesh(geo, mat);
+      mesh.userData.riderBone = index;
       mesh.bind(this.skeleton);
       mesh.frustumCulled = false;
       mesh.castShadow = true;
@@ -506,9 +508,11 @@ export class Rider {
         k = 2 + side * 6;
       const sh = shoulder.clone().add(new T.Vector3(sign * 0.205, 0, 0));
       const hand = new T.Vector3(
-        sign * 0.3 * Math.cos(steer) + 0.48 * Math.sin(steer),
-        1.12 + frontTravel,
-        0.48 * Math.cos(steer) - sign * 0.3 * Math.sin(steer),
+        sign * (this.build.bike === "Naked" ? 0.38 : 0.3) * Math.cos(steer) +
+          0.48 * Math.sin(steer),
+        (this.build.bike === "Naked" ? 1.24 : 1.12) + frontTravel,
+        0.48 * Math.cos(steer) -
+          sign * (this.build.bike === "Naked" ? 0.38 : 0.3) * Math.sin(steer),
       );
       if (crash > 0) hand.copy(sh).add(new T.Vector3(sign * 0.22, -0.07, -0.3));
       const elbow = this.ik(
@@ -553,6 +557,52 @@ export class BikeModel {
   swingarm = new T.Group();
   suspension = new T.Group();
   materials: T.Material[] = [];
+  instrumentCanvas = document.createElement("canvas");
+  instrumentTexture!: T.CanvasTexture;
+  cockpitGlass!: T.MeshPhysicalMaterial;
+  setFirstPerson(active: boolean) {
+    this.rider.group.visible = true;
+    for (const part of this.rider.parts)
+      part.visible =
+        !active || [3, 4, 9, 10].includes(part.userData.riderBone);
+    this.rider.bones[14].visible = !active;
+    this.cockpitGlass.opacity = active
+      ? 0.12
+      : this.build.screen === "Clear"
+        ? 0.27
+        : 0.65;
+  }
+  updateInstruments(b: Motorcycle, unit: SpeedUnit = "km/h") {
+    const value = `${speedText(b.speed, unit)}|${b.gear}|${Math.round(b.rpm / 150)}|${unit}`;
+    if (this.instrumentCanvas.dataset.value === value) return;
+    this.instrumentCanvas.dataset.value = value;
+    const ctx = this.instrumentCanvas.getContext("2d")!;
+    ctx.fillStyle = "#071316";
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.fillStyle = "#263c41";
+    ctx.fillRect(24, 20, 464, 24);
+    ctx.fillStyle = b.rpm / b.spec.redline > 0.9 ? "#ff7158" : "#bdf663";
+    ctx.fillRect(24, 20, 464 * Math.min(1, b.rpm / b.spec.redline), 24);
+    ctx.font = "700 110px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(speedText(b.speed, unit), 24, 160);
+    ctx.font = "bold 26px sans-serif";
+    ctx.fillStyle = "#d6e9e7";
+    ctx.fillText(unit.toUpperCase(), 30, 203);
+    ctx.fillStyle = "#bdf663";
+    ctx.font = "bold 80px sans-serif";
+    ctx.fillText(String(b.gear), 385, 153);
+    ctx.font = "20px sans-serif";
+    ctx.fillStyle = "#829b9c";
+    ctx.fillText("GEAR", 375, 198);
+    ctx.font = "18px sans-serif";
+    ctx.fillText(
+      `${this.build.bike.toUpperCase()} / ${Math.round(b.rpm)} RPM`,
+      24,
+      238,
+    );
+    this.instrumentTexture.needsUpdate = true;
+  }
   constructor(
     public build: Build,
     rider = true,
@@ -739,41 +789,68 @@ export class BikeModel {
     }
     const naked = build.bike === "Naked",
       sport = build.bike === "Supersport";
-    // Continuous lofted body panels instead of primitive boxes.
-    g.add(
-      loft(
-        [
-          [-0.6, 0.91, 0.1, 0.045],
-          [-0.4, 0.97, 0.17, 0.07],
-          [-0.18, 1.02, 0.205, 0.14],
-          [0.05, 1.04, 0.215, 0.17],
-          [0.26, 0.99, 0.19, 0.15],
-          [0.36, 0.91, 0.1, 0.06],
-        ],
-        paint,
-      ),
+    // Distinct silhouettes and cockpit geometry, not a uniformly scaled skin.
+    const tank = loft(
+      naked
+        ? [
+            [-0.58, 0.91, 0.08, 0.04],
+            [-0.35, 1.03, 0.19, 0.1],
+            [-0.06, 1.06, 0.245, 0.18],
+            [0.2, 1.02, 0.23, 0.16],
+            [0.35, 0.94, 0.11, 0.05],
+          ]
+        : sport
+          ? [
+              [-0.56, 0.91, 0.08, 0.035],
+              [-0.29, 0.97, 0.145, 0.07],
+              [0.02, 1.02, 0.175, 0.14],
+              [0.23, 0.98, 0.16, 0.12],
+              [0.34, 0.91, 0.08, 0.04],
+            ]
+          : [
+              [-0.6, 0.91, 0.1, 0.045],
+              [-0.4, 0.97, 0.17, 0.07],
+              [-0.18, 1.02, 0.205, 0.14],
+              [0.05, 1.04, 0.215, 0.17],
+              [0.26, 0.99, 0.19, 0.15],
+              [0.36, 0.91, 0.1, 0.06],
+            ],
+      paint,
     );
+    tank.name = `${build.bike} sculpted fuel tank`;
+    g.add(tank);
     if (!naked) {
-      g.add(
-        loft(
-          [
-            [-0.36, 0.58, 0.1, 0.09],
-            [-0.18, 0.59, 0.225, 0.17],
-            [0.1, 0.64, 0.25, 0.23],
-            [0.38, 0.8, 0.255, 0.27],
-            [0.63, 0.91, 0.185, 0.17],
-            [0.79, 0.9, 0.035, 0.045],
-          ],
-          paint,
-        ),
+      const fairing = loft(
+        sport
+          ? [
+              [-0.32, 0.56, 0.075, 0.07],
+              [-0.12, 0.56, 0.17, 0.12],
+              [0.15, 0.66, 0.195, 0.2],
+              [0.43, 0.86, 0.18, 0.22],
+              [0.65, 0.97, 0.13, 0.12],
+              [0.78, 0.94, 0.025, 0.025],
+            ]
+          : [
+              [-0.36, 0.58, 0.1, 0.09],
+              [-0.18, 0.59, 0.225, 0.17],
+              [0.1, 0.64, 0.25, 0.23],
+              [0.38, 0.8, 0.255, 0.27],
+              [0.63, 0.91, 0.185, 0.17],
+              [0.79, 0.9, 0.035, 0.045],
+            ],
+        paint,
       );
+      fairing.name = sport
+        ? "Supersport narrow race fairing"
+        : "Superbike wide aero fairing";
+      g.add(fairing);
       for (const side of [-1, 1]) {
         const badge = box(
           0.008,
           0.013,
           0.2,
           build.livery === "Stealth" ? carbon : accent,
-          side * 0.248,
+          side * (sport ? 0.19 : 0.248),
           0.58,
           0.08,
         );
@@ -784,7 +861,7 @@ export class BikeModel {
           0.04,
           0.12,
           black,
-          side * 0.249,
+          side * (sport ? 0.19 : 0.249),
           0.75,
           0.3,
         );
@@ -796,27 +873,56 @@ export class BikeModel {
               0.004,
               0.15,
               carbon,
-              side * 0.26,
+              side * (sport ? 0.2 : 0.26),
               0.73 + slat * 0.018,
               0.29,
             ),
           );
       }
     } else {
-      g.add(ellipsoid(0.16, 0.13, 0.06, black, 0, 0.96, 0.58));
-      g.add(box(0.32, 0.1, 0.04, silver, 0, 0.96, 0.635));
+      const roundLamp = new T.Mesh(
+        new T.CylinderGeometry(0.135, 0.14, 0.09, 48),
+        silver,
+      );
+      roundLamp.rotation.x = Math.PI / 2;
+      roundLamp.position.set(0, 1.05, 0.64);
+      roundLamp.name = "Naked round headlight housing";
+      g.add(roundLamp);
+      for (const side of [-1, 1]) {
+        const brace = tube(
+          [side * 0.22, 0.5, -0.3],
+          [side * 0.25, 0.95, 0.25],
+          0.027,
+          paint,
+        );
+        brace.name = "Exposed tubular frame";
+        g.add(brace);
+      }
     }
-    g.add(
-      loft(
-        [
-          [-0.99, 0.99, 0.045, 0.015],
-          [-0.82, 0.98, 0.13, 0.05],
-          [-0.58, 0.91, 0.155, 0.07],
-          [-0.42, 0.89, 0.12, 0.04],
-        ],
-        paint,
-      ),
+    const tail = loft(
+      naked
+        ? [
+            [-0.94, 0.91, 0.09, 0.04],
+            [-0.72, 0.94, 0.155, 0.07],
+            [-0.45, 0.92, 0.16, 0.05],
+          ]
+        : sport
+          ? [
+              [-1.02, 1.08, 0.025, 0.02],
+              [-0.83, 1.05, 0.09, 0.035],
+              [-0.57, 0.95, 0.125, 0.05],
+              [-0.42, 0.9, 0.1, 0.035],
+            ]
+          : [
+              [-0.99, 0.99, 0.045, 0.015],
+              [-0.82, 0.98, 0.13, 0.05],
+              [-0.58, 0.91, 0.155, 0.07],
+              [-0.42, 0.89, 0.12, 0.04],
+            ],
+      paint,
     );
+    tail.name = `${build.bike} tail profile`;
+    g.add(tail);
     g.add(
       ellipsoid(
         0.138,
@@ -836,42 +942,66 @@ export class BikeModel {
       transparent: true,
       opacity: build.screen === "Clear" ? 0.27 : 0.8,
       side: T.DoubleSide,
+      depthWrite: false,
       clearcoat: 1,
     });
+    this.cockpitGlass = screenMat;
     const wind = new T.Mesh(
       new T.SphereGeometry(0.26, 24, 16, 0, Math.PI, 0, Math.PI * 0.48),
       screenMat,
     );
-    wind.scale.set(0.85, build.screen === "Tall" ? 1.5 : 1, 1);
+    wind.name = `${build.bike} wind deflector`;
+    wind.scale.set(
+      naked ? 0.62 : sport ? 0.73 : 0.85,
+      (naked ? 0.45 : 1) * (build.screen === "Tall" ? 1.5 : 1),
+      1,
+    );
     wind.rotation.x = -0.55;
     wind.position.set(0, 1.02, naked ? 0.43 : 0.48);
     g.add(wind);
     this.front.add(
-      tube([-0.31, 1.12, 0.48], [0.31, 1.12, 0.48], 0.017, silver),
+      tube(
+        [naked ? -0.4 : -0.31, naked ? 1.24 : 1.12, 0.48],
+        [naked ? 0.4 : 0.31, naked ? 1.24 : 1.12, 0.48],
+        0.017,
+        silver,
+      ),
     );
     for (const side of [-1, 1])
       this.front.add(
         tube(
-          [side * 0.23, 1.12, 0.48],
-          [side * 0.34, 1.12, 0.48],
+          [side * (naked ? 0.31 : 0.23), naked ? 1.24 : 1.12, 0.48],
+          [side * (naked ? 0.42 : 0.34), naked ? 1.24 : 1.12, 0.48],
           0.026,
           rubber,
         ),
       );
-    const dashboard = box(0.19, 0.085, 0.027, black, 0, 1.1, 0.43);
-    dashboard.rotation.x = -0.45;
-    g.add(dashboard);
-    const display = box(
-      0.145,
-      0.05,
-      0.004,
-      material(0x8be3bb, 0.1, 0.25),
-      0,
-      1.11,
-      0.409,
+    const dash = new T.Group();
+    dash.name = "Live rider instruments";
+    dash.position.set(0, naked ? 1.2 : 1.13, 0.49);
+    dash.rotation.x = 0.65;
+    dash.add(box(0.255, 0.137, 0.035, black));
+    this.instrumentCanvas.width = 512;
+    this.instrumentCanvas.height = 256;
+    this.instrumentTexture = new T.CanvasTexture(this.instrumentCanvas);
+    this.instrumentTexture.colorSpace = T.SRGBColorSpace;
+    const display = new T.Mesh(
+      new T.PlaneGeometry(0.23, 0.115),
+      new T.MeshBasicMaterial({
+        map: this.instrumentTexture,
+        toneMapped: false,
+      }),
     );
-    display.rotation.x = -0.45;
-    g.add(display);
+    display.rotation.y = Math.PI;
+    display.position.z = -0.019;
+    dash.add(display);
+    g.add(dash);
+    this.updateInstruments({
+      speed: 0,
+      gear: 1,
+      rpm: 1500,
+      spec: { redline: 14000 },
+    } as Motorcycle);
     g.add(tube([-0.17, 0.39, -0.14], [-0.17, 0.4, -0.58], 0.015, silver));
     // Exhaust headers and selectable silencers.
     for (let i = 0; i < 4; i++)
@@ -927,10 +1057,29 @@ export class BikeModel {
         emissive: 0xdaffdb,
         emissiveIntensity: 2,
       });
-      for (const side of [-1, 1])
-        g.add(
-          ellipsoid(0.07, 0.018, 0.015, lightmat, side * 0.085, 0.9, 0.755),
-        );
+      if (naked) {
+        const lens = new T.Mesh(new T.CircleGeometry(0.115, 48), lightmat);
+        lens.position.set(0, 1.05, 0.692);
+        lens.name = "Round LED headlamp";
+        g.add(lens);
+      } else if (sport) {
+        const lens = ellipsoid(0.055, 0.045, 0.022, lightmat, 0, 0.94, 0.765);
+        lens.name = "Single projector headlamp";
+        g.add(lens);
+      } else
+        for (const side of [-1, 1]) {
+          const lens = ellipsoid(
+            0.079,
+            0.012,
+            0.02,
+            lightmat,
+            side * 0.09,
+            0.91,
+            0.75,
+          );
+          lens.name = "Twin blade LED headlamps";
+          g.add(lens);
+        }
       g.add(
         box(
           0.18,
@@ -947,9 +1096,17 @@ export class BikeModel {
         ),
       );
     }
-    if (build.kit === "Aero")
+    if (build.kit === "Aero" && !naked)
       for (const side of [-1, 1]) {
-        const wing = box(0.19, 0.015, 0.14, carbon, side * 0.28, 0.82, 0.52);
+        const wing = box(
+          sport ? 0.1 : 0.22,
+          0.015,
+          sport ? 0.1 : 0.18,
+          carbon,
+          side * (sport ? 0.22 : 0.32),
+          0.82,
+          0.52,
+        );
         wing.rotation.z = side * 0.1;
         g.add(wing);
       }
@@ -963,7 +1120,7 @@ export class BikeModel {
       const plate = new T.Mesh(new T.PlaneGeometry(0.19, 0.2), decalmat);
       plate.position.set(0, 0.99, 0.719);
       plate.rotation.x = -0.5;
-      g.add(plate);
+      if(!naked)g.add(plate);else {plate.geometry.dispose();}
       for (const side of [-1, 1]) {
         const p = new T.Mesh(new T.PlaneGeometry(0.15, 0.075), decalmat);
         p.rotation.y = (side * Math.PI) / 2;
@@ -1017,7 +1174,7 @@ export class BikeModel {
       new T.CylinderGeometry(0.055, 0.055, 0.006, 32),
       silver,
     );
-    cap.position.set(0, 1.211, 0.02);
+    cap.position.set(0, naked ? 1.243 : sport ? 1.165 : 1.211, 0.02);
     g.add(cap);
     for (const side of [-1, 1]) {
       const kneePad = ellipsoid(
@@ -1025,7 +1182,7 @@ export class BikeModel {
         0.082,
         0.12,
         black,
-        side * 0.196,
+        side * (sport ? 0.16 : 0.196),
         1.04,
         -0.12,
       );
@@ -1061,7 +1218,7 @@ export class BikeModel {
     }
     for (let fin = 0; fin < 14; fin++)
       g.add(box(0.29, 0.007, 0.025, silver, 0, 0.48 + fin * 0.02, 0.39));
-    if (sport) g.scale.set(0.97, 0.98, 0.98);
+    this.root.userData.design = build.bike;
     this.rider = new Rider(build);
     if (rider) g.add(this.rider.group);
     this.root.traverse((o) => {
