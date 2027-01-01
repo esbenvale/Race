@@ -28,7 +28,7 @@ export function photoTexture(
   pool.set(key, texture);
   return stream.retain(texture);
 }
-export function asphaltMaterial(stream: WorldStream) {
+export function asphaltMaterial(stream: WorldStream, city = false) {
   const wetness = { value: 1 };
   const roughness = photoTexture("pbr/asphalt-roughness.jpg", stream);
   const mat = stream.retain(
@@ -41,7 +41,7 @@ export function asphaltMaterial(stream: WorldStream) {
       roughness: 1,
       metalness: 0,
       clearcoat: 1,
-      clearcoatRoughness: 0.12,
+      clearcoatRoughness: city ? 0.24 : 0.12,
     }),
   );
   mat.name = "Photo-based asphalt / wet dielectric coat";
@@ -62,10 +62,12 @@ export function asphaltMaterial(stream: WorldStream) {
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
       float puddle=smoothstep(-.25,.55,sin(vMapUv.x*4.7+sin(vMapUv.y*.29))*sin(vMapUv.y*.63));
-      roughnessFactor=mix(max(.72,roughnessFactor),mix(.3,.075,puddle),roadWetness);
+      roughnessFactor=mix(max(.72,roughnessFactor),mix(.3,${city ? ".14" : ".075"},puddle),roadWetness);
     `,
       );
   };
+  mat.customProgramCacheKey = () =>
+    `photo-asphalt-${city ? "city" : "circuit"}`;
   return {
     material: mat,
     setWet(wet: boolean) {

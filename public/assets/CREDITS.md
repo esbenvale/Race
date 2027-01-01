@@ -56,7 +56,7 @@ The nearby scenery now replaces its procedural loading fallback with actual impo
 
 - Distribution attribution: BabylonJS Assets contributors / Microsoft, [pinned source](https://github.com/BabylonJS/Assets/blob/45ed004fdd76b7291b6ce89c511554ecd1ca1eb5/ibl/evening_road_01_puresky_1k.hdr).
 - Redistributed under the collection's **CC-BY-4.0** license; text included as `CC-BY-4.0.txt`.
-- Renamed `sky/evening-road-puresky.hdr`, unmodified. Pure-sky capture used both for sky rendering and PMREM lighting; no photographed foreground buildings. Night retains its dark procedural sky with dimmed image lighting. Byte/hash provenance is in `sky/MANIFEST.json`.
+- Renamed `sky/evening-road-puresky.hdr`, unmodified. Pure-sky capture used both for sky rendering and PMREM lighting; no photographed foreground buildings. Night uses a dark procedural sky and a separate static city-light probe. Byte/hash provenance is in `sky/MANIFEST.json`.
 
 ## Provenance distinction
 
@@ -70,3 +70,10 @@ Trees and boulders above now use imported source geometry. Desert shrub/loading 
 - Color is sampled as sRGB and its grain modulates the selected suit/glove/boot dye, preserving customization. Linear normal/roughness provide the surface detail. Roughness is remapped to a matte leather range rather than chrome.
 - These maps are shared by reference across active riders, requested only when a rider is created, and released by the final vehicle owner. The same meshes and maps are used on PC/mobile.
 - Motorcycle and rider meshes are original procedural geometry, **not** purchased, scanned or photographic models. Tire grooves and carbon weave remain generated detail; paint uses HDR-lit physical clearcoat.
+
+## Midnight District photographic surfaces — CC0
+
+- **ambientCG Concrete023**: https://ambientcg.com/a/Concrete023 ; pinned mirror `zuujis-cc0/ambientcg-materials-concrete` at `d1ceaaa85373c38fa812616db114e285edd8365a`.
+- **ambientCG PavingStones001**: https://ambientcg.com/a/PavingStones001 ; pinned mirror `zuujis-cc0/ambientcg-materials-paving-stones` at `da62ac0b2a4186f7498a96b3d510bdbad06cb685`.
+- Six unmodified 1K JPG color/OpenGL-normal/roughness maps renamed under `urban/`. CC0 terms and per-file source paths, sizes and SHA-256 hashes: `urban/LICENSE.txt`, `urban/MANIFEST.json`. Reproduce with `npm run assets:city`.
+- Only the concrete and paving are photographic assets. City architecture, shop signs and depth-cued room atlas are original procedural/generated art. The night reflection probe is a static rendered light arrangement, not a captured HDR photograph or live cubemap.

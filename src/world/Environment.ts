@@ -1,4 +1,5 @@
 import * as T from "three";
+import { urbanSurface } from "./UrbanMaterials";
 import { guardrailGeometry } from "./RoadDetail";
 import {
   asphaltMaterial,
@@ -111,7 +112,7 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
     group.add(props);
     group.userData.updateEvents = props.userData.update;
   }
-  const roadSurface = asphaltMaterial(stream),
+  const roadSurface = asphaltMaterial(stream, night),
     asphalt = roadSurface.material;
   group.userData.setWet = roadSurface.setWet;
   // Gravel drainage strips between painted edges and barriers.
@@ -119,9 +120,8 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
     red = material(0xc85c48, 0.05, 0.6),
     rail = material(0x9ca6a4, 0.6, 0.48),
     dark = material(0x303c39, 0.5, 0.6);
-  const sidewalk = material(0x606969, 0, 0.83);
-  for (const mat of [asphalt, white, red, rail, dark, sidewalk])
-    stream.retain(mat);
+  let sidewalk: T.MeshStandardMaterial | undefined;
+  for (const mat of [asphalt, white, red, rail, dark]) stream.retain(mat);
   // Continuous gameplay/height data is cheap and always resident. Road render
   // geometry is generated in short local sections, just like the scenery.
   for (let start = 0; start < track.count; start += 96) {
@@ -155,8 +155,10 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
       for (const side of [-1, 1]) {
         strip(side * (edge + 0.8), side * (edge + 2.3), gravel, -0.018);
         strip(side * (edge - 0.13), side * (edge - 0.29), white, 0.026);
-        if (night)
-          strip(side * (edge + 3.5), side * (edge + 9), sidewalk, 0.13);
+        if (night) {
+          sidewalk ??= urbanSurface(stream, "paving");
+          strip(side * (edge + 3.5), side * (edge + 9.5), sidewalk, 0.13);
+        }
       }
       return section;
     });
@@ -236,7 +238,7 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
   instances(new T.BoxGeometry(), dark, posts, group, stream);
   const standMat = material(0x9aa4a1, 0.3, 0.65),
     seatMat = material(0x536960, 0.1, 0.65);
-  for (let s = 0; s < 4; s++) {
+  for (let s = 0; s < (night ? 0 : 4); s++) {
     const p = track.at(0.025 + s * 0.019),
       stand = new T.Group();
     stand.position
@@ -306,6 +308,7 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
   const bm = new T.MeshBasicMaterial({ map: bt, side: T.DoubleSide });
   const ban = new T.Mesh(new T.PlaneGeometry(track.info.width + 2, 1.4), bm);
   ban.position.set(0, 7.5, -0.37);
+  ban.rotation.y = Math.PI;
   gantry.add(ban);
   for (let row = 0; row < 2; row++)
     for (let col = 0; col < 24; col++)
@@ -353,7 +356,14 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
     water.position.set(1200, -18, 0);
     group.add(water);
   }
-  if (night) group.add(createUrbanGeometry(track, heightfield, stream));
+  if (night) {
+    const city = createUrbanGeometry(track, heightfield, stream);
+    group.add(city);
+    group.userData.updateLighting = city.userData.updateLighting;
+    group.userData.city = city;
+    const start = track.at(0);
+    city.userData.updateLighting(start.position.x, start.position.z);
+  }
   return group;
 }
 export function createGarage() {
