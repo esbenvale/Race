@@ -1,0 +1,80 @@
+[
+  {
+    "file": "concrete/color.jpg",
+    "bytes": 1295134,
+    "sha256": "344a4c4a3592d6a004e693df2fd1912102802efd91e46511bf73c6b7d4ff5811",
+    "license": "CC0-1.0",
+    "creator": "ambientCG",
+    "original": "https://ambientcg.com/a/Concrete023",
+    "repo": "zuujis-cc0/ambientcg-materials-concrete",
+    "ref": "d1ceaaa85373c38fa812616db114e285edd8365a",
+    "source": "Concrete023/1K-JPG/Concrete023_1K-JPG_Color.jpg",
+    "channel": "color",
+    "modifications": "Renamed only"
+  },
+  {
+    "file": "concrete/normal.jpg",
+    "bytes": 1953590,
+    "sha256": "fab17cbd88f5ffb5ed8240991a584f974c3383a9bf80719b7b239625a4796920",
+    "license": "CC0-1.0",
+    "creator": "ambientCG",
+    "original": "https://ambientcg.com/a/Concrete023",
+    "repo": "zuujis-cc0/ambientcg-materials-concrete",
+    "ref": "d1ceaaa85373c38fa812616db114e285edd8365a",
+    "source": "Concrete023/1K-JPG/Concrete023_1K-JPG_NormalGL.jpg",
+    "channel": "normal",
+    "modifications": "Renamed only"
+  },
+  {
+    "file": "concrete/roughness.jpg",
+    "bytes": 719940,
+    "sha256": "f7f86c0d23108effc47814a9679484385cd367feb80b0b6a6d62ddcbf7e36bca",
+    "license": "CC0-1.0",
+    "creator": "ambientCG",
+    "original": "https://ambientcg.com/a/Concrete023",
+    "repo": "zuujis-cc0/ambientcg-materials-concrete",
+    "ref": "d1ceaaa85373c38fa812616db114e285edd8365a",
+    "source": "Concrete023/1K-JPG/Concrete023_1K-JPG_Roughness.jpg",
+    "channel": "roughness",
+    "modifications": "Renamed only"
+  },
+  {
+    "file": "paving/color.jpg",
+    "bytes": 967332,
+    "sha256": "224a6af2c4dfa01d2245b72014dd02c4828ffb9087f41326b3898e965d3aaae2",
+    "license": "CC0-1.0",
+    "creator": "ambientCG",
+    "original": "https://ambientcg.com/a/PavingStones001",
+    "repo": "zuujis-cc0/ambientcg-materials-paving-stones",
+    "ref": "da62ac0b2a4186f7498a96b3d510bdbad06cb685",
+    "source": "PavingStones001/1K-JPG/PavingStones001_1K-JPG_Color.jpg",
+    "channel": "color",
+    "modifications": "Renamed only"
+  },
+  {
+    "file": "paving/normal.jpg",
+    "bytes": 1867077,
+    "sha256": "b1654fe3a31a79eded9c620a9cf1df29e143af82153a773bbcfdb66042434766",
+    "license": "CC0-1.0",
+    "creator": "ambientCG",
+    "original": "https://ambientcg.com/a/PavingStones001",
+    "repo": "zuujis-cc0/ambientcg-materials-paving-stones",
+    "ref": "da62ac0b2a4186f7498a96b3d510bdbad06cb685",
+    "source": "PavingStones001/1K-JPG/PavingStones001_1K-JPG_NormalGL.jpg",
+    "channel": "normal",
+    "modifications": "Renamed only"
+  },
+  {
+    "file": "paving/roughness.jpg",
+    "bytes": 546096,
+    "sha256": "bc4c1984041757b697dbd22082aff2b43b036e4611e772e21a658ab1a0c40730",
+    "license": "CC0-1.0",
+    "creator": "ambientCG",
+    "original": "https://ambientcg.com/a/PavingStones001",
+    "repo": "zuujis-cc0/ambientcg-materials-paving-stones",
+    "ref": "da62ac0b2a4186f7498a96b3d510bdbad06cb685",
+    "source": "PavingStones001/1K-JPG/PavingStones001_1K-JPG_Roughness.jpg",
+    "channel": "roughness",
+    "modifications": "Renamed only"
+  }
+]

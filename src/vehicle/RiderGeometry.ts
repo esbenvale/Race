@@ -40,10 +40,18 @@ export function garmentLimb(
       w = blend * blend * (3 - 2 * blend);
     for (let col = 0; col <= around; col++) {
       const t = (col / around) * Math.PI * 2;
+      // Sculpted leather compression folds at the joint and cuffs. These use
+      // the same global ring parameter on both halves, so the seam stays closed.
+      const joint = Math.exp(-(((s - 0.5) / 0.16) ** 2));
+      const cuff = Math.exp(-(((s - 0.9) / 0.055) ** 2));
+      const fold =
+        (Math.sin(s * 117 + t * 0.8) * 0.0035 * joint +
+          Math.sin(s * 155) * 0.0018 * cuff) *
+        (0.45 + 0.55 * Math.max(0, Math.sin(t)));
       const v = p
         .clone()
-        .addScaledVector(a, Math.cos(t) * sleeve)
-        .addScaledVector(b, Math.sin(t) * sleeve * 0.86);
+        .addScaledVector(a, Math.cos(t) * (sleeve + fold))
+        .addScaledVector(b, Math.sin(t) * (sleeve + fold) * 0.86);
       positions.push(v.x, v.y, v.z);
       uv.push(col / around, s * 2.4);
       skin.push(upper, lower, 0, 0);

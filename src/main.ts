@@ -971,6 +971,8 @@ class Game {
         },
       );
       this.updateWorldStream();
+      if (audioBike && this.environment?.visible)
+        this.environment.userData.updateLighting?.(audioBike.x, audioBike.z);
       this.environment?.userData.updateEvents?.(
         this.replaying ? this.replayClock.time : this.time,
       );

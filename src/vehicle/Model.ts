@@ -173,7 +173,14 @@ export class Rider {
   private parentOrientation = new T.Quaternion();
   constructor(public build: Build) {
     this.phase = build.number * 0.137;
-    const suit = material(build.suitColor, 0, 0.84),
+    const suit = new T.MeshPhysicalMaterial({
+        color: build.suitColor,
+        roughness: 0.84,
+        metalness: 0,
+        sheen: 0.16,
+        sheenRoughness: 0.8,
+        sheenColor: 0x5e6265,
+      }),
       accent = material(build.accent, 0.12, 0.5),
       dark = material(0x11181b, 0.08, 0.65),
       gloves = material(build.gloves, 0.08, 0.62),
@@ -292,15 +299,60 @@ export class Rider {
           new T.Vector3(side * 0.18, 0.44, -0.09),
         ]),
         18,
-        0.003,
+        0.0017,
         5,
         false,
       );
-      piece(seam, accent, 1);
+      piece(seam, accent, 1).name = "Double-stitched leather seam";
     }
     const zipper = new T.BoxGeometry(0.006, 0.37, 0.006);
     zipper.translate(0, 0.28, 0.113);
     piece(zipper, dark, 1);
+    // An original sewn number patch and reflective upper-back insert make the
+    // rider readable under actual street lights, without emissive clothing.
+    let patchMap: T.CanvasTexture | null = null;
+    if (typeof document !== "undefined") {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 128;
+      const c = canvas.getContext("2d")!;
+      c.fillStyle = "#151d22";
+      c.fillRect(0, 0, 256, 128);
+      c.strokeStyle = "#a2a8a9";
+      c.lineWidth = 3;
+      c.setLineDash([3, 3]);
+      c.strokeRect(5, 5, 246, 118);
+      c.fillStyle = "#deded5";
+      c.textAlign = "center";
+      c.font = "700 68px sans-serif";
+      c.fillText(String(build.number).padStart(2, "0"), 128, 77);
+      c.font = "14px sans-serif";
+      c.fillText("RACE  /  MOTORSPORT", 128, 106);
+      patchMap = new T.CanvasTexture(canvas);
+      patchMap.colorSpace = T.SRGBColorSpace;
+      patchMap.anisotropy = 4;
+    }
+    const patchMat = new T.MeshStandardMaterial({
+      map: patchMap,
+      color: 0xe3e2d8,
+      roughness: 0.94,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    const patch = new T.PlaneGeometry(0.15, 0.075, 4, 2);
+    patch.rotateY(Math.PI);
+    patch.translate(0, 0.22, -0.145);
+    piece(patch, patchMat, 1).name = "Embroidered rider number patch";
+    const reflective = new T.MeshStandardMaterial({
+      color: 0xbfc6c9,
+      metalness: 0.35,
+      roughness: 0.35,
+    });
+    for (const side of [-1, 1]) {
+      const strip = new T.BoxGeometry(0.074, 0.008, 0.004);
+      strip.translate(side * 0.13, 0.435, -0.128);
+      piece(strip, reflective, 1).name = "Non-emissive reflective suit insert";
+    }
     // Leather shoulder / elbow armor, articulated limbs, knee sliders and boots.
     for (let side = 0; side < 2; side++) {
       const k = 2 + side * 6;
@@ -502,8 +554,11 @@ export class Rider {
     garmentMat.vertexColors = true;
     garmentMat.onBeforeCompile = suit.onBeforeCompile;
     const dye = new T.Color(build.suitColor),
-      panelColor = new T.Color(
-        build.riderLivery === "Stripes" ? build.suitColor : build.accent,
+      panelColor = new T.Color(build.suitColor).lerp(
+        new T.Color(
+          build.riderLivery === "Stripes" ? build.suitColor : build.accent,
+        ),
+        0.5,
       );
     for (let side = 0; side < 2; side++)
       for (const leg of [false, true]) {

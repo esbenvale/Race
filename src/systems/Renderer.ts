@@ -1,4 +1,5 @@
 import * as T from "three";
+import { cityEnvironment } from "./CityEnvironment";
 import { configureNatureModels } from "../world/NatureModels";
 import { ColorGradePass } from "./ColorGrade";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
@@ -46,6 +47,9 @@ export class Graphics {
   ssr: SSRPass;
   hdrSky?: T.DataTexture;
   hdrEnvironment?: T.WebGLRenderTarget;
+  cityProbe?: T.WebGLRenderTarget;
+  headlamp = new T.SpotLight(0xe3efff, 400, 48, 0.36, 0.65, 2);
+  bloom: UnrealBloomPass;
   night = false;
   racing = false;
   groundHeight = 0;
@@ -111,6 +115,12 @@ export class Graphics {
     this.sun.shadow.radius = 3;
     this.sun.shadow.blurSamples = 12;
     this.scene.add(this.sun, this.sun.target, this.fill);
+    this.headlamp.name = "Player projected headlamp";
+    this.headlamp.visible = false;
+    this.headlamp.shadow.mapSize.set(1024, 1024);
+    this.headlamp.shadow.bias = -0.0002;
+    this.headlamp.shadow.normalBias = 0.025;
+    this.scene.add(this.headlamp, this.headlamp.target);
     for (const [x, y, z, color, intensity] of [
       [-3, 4, 1, 0xe5ffcc, 22],
       [3, 3, -2, 0xb4d0ed, 18],
@@ -129,16 +139,17 @@ export class Graphics {
         uniforms: {
           hdrMap: { value: null },
           hasHDR: { value: false },
+          night: { value: 0 },
           top: { value: new T.Color(0x789dba) },
           bottom: { value: new T.Color(0xdbe4d7) },
           sun: { value: new T.Vector3(-0.43, 0.79, 0.43).normalize() },
         },
         vertexShader:
           "varying vec3 vPos; void main(){vPos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-        fragmentShader: `uniform vec3 top,bottom,sun;uniform sampler2D hdrMap;uniform bool hasHDR;varying vec3 vPos;
+        fragmentShader: `uniform vec3 top,bottom,sun;uniform sampler2D hdrMap;uniform bool hasHDR;uniform float night;varying vec3 vPos;
           void main(){vec3 dir=normalize(vPos);float h=dir.y;float mu=max(dot(dir,sun),0.);
           vec3 color=mix(bottom,top,pow(max(h,0.),.48));
-          color+=vec3(1.,.77,.43)*pow(mu,28.)*.22+vec3(2.7,2.2,1.4)*pow(mu,1400.);
+          color+=mix(vec3(1.,.77,.43)*pow(mu,28.)*.22+vec3(2.7,2.2,1.4)*pow(mu,1400.),vec3(.38,.5,.75)*pow(mu,6000.),night);
           if(hasHDR){
             // Use a pure-sky photographic HDR: no photographed buildings can
             // float above the procedurally generated mountains.
@@ -200,8 +211,8 @@ export class Graphics {
     this.composer.addPass(this.dof);
     this.blur = new VelocityBlurPass(this.depthCapture.target.texture);
     this.composer.addPass(this.blur);
-    const bloom = new UnrealBloomPass(new T.Vector2(800, 600), 0.09, 0.45, 1.7);
-    this.composer.addPass(bloom);
+    this.bloom = new UnrealBloomPass(new T.Vector2(800, 600), 0.09, 0.45, 1.7);
+    this.composer.addPass(this.bloom);
     this.fxaa = new ShaderPass(FXAAShader);
     this.composer.addPass(this.fxaa);
     this.composer.addPass(this.grade);
@@ -287,6 +298,12 @@ export class Graphics {
   }
   garage() {
     this.racing = false;
+    this.headlamp.visible = false;
+    this.bloom.strength = 0.09;
+    this.bloom.threshold = 1.7;
+    this.sun.color.setHex(0xfff1d6);
+    this.fill.color.setHex(0xd8ede7);
+    this.fill.groundColor.setHex(0x3c463b);
     this.scene.environment = this.env;
     this.ssr.enabled = false;
     this.ssr.selects = [];
@@ -320,6 +337,18 @@ export class Graphics {
   race(sky: number, night = false) {
     this.racing = true;
     this.night = night;
+    this.sun.color.setHex(night ? 0xa9bfdf : 0xfff1d6);
+    this.fill.color.setHex(night ? 0x9cb8da : 0xd8ede7);
+    this.fill.groundColor.setHex(night ? 0x19212d : 0x3c463b);
+    this.bloom.strength = night ? 0.18 : 0.09;
+    this.bloom.threshold = night ? 1.35 : 1.7;
+    (this.sky.material as T.ShaderMaterial).uniforms.night.value = night
+      ? 1
+      : 0;
+    if (night) {
+      this.cityProbe ??= cityEnvironment(this.renderer);
+      this.scene.environment = this.cityProbe.texture;
+    }
     (this.sky.material as T.ShaderMaterial).uniforms.hasHDR.value = false;
     Object.assign(this.sun.shadow.camera, {
       left: -32,
@@ -340,16 +369,22 @@ export class Graphics {
     (this.sky.material as T.ShaderMaterial).uniforms.top.value.set(
       night ? 0x162337 : 0x527ea0,
     );
-    this.volume.uniforms.density.value = night ? 0.0022 : 0.00065;
-    this.scene.fog = new T.FogExp2(sky, night ? 0.0045 : 0.0026);
+    this.volume.uniforms.density.value = night ? 0.00055 : 0.00065;
+    this.scene.fog = new T.FogExp2(sky, night ? 0.0038 : 0.0026);
     this.garageLights.forEach((x) => (x.visible = false));
-    this.sun.intensity = night ? 1.3 : 2.6;
-    this.fill.intensity = night ? 0.8 : 0.65;
-    this.renderer.toneMappingExposure = night ? 1.2 : 0.9;
+    this.sun.intensity = night ? 0.38 : 2.6;
+    this.fill.intensity = night ? 0.45 : 0.65;
+    this.renderer.toneMappingExposure = night ? 1.05 : 0.9;
     this.applyOutdoorLight();
   }
   applyOutdoorLight() {
-    if (!this.racing || !this.hdrEnvironment || !this.hdrSky) return;
+    if (!this.racing) return;
+    if (this.night && this.cityProbe) {
+      this.scene.environment = this.cityProbe.texture;
+      this.scene.environmentIntensity = 0.65;
+      return;
+    }
+    if (!this.hdrEnvironment || !this.hdrSky) return;
     this.scene.environment = this.hdrEnvironment.texture;
     this.scene.environmentIntensity = this.night ? 0.2 : 0.48;
     if (!this.night) {
@@ -478,6 +513,18 @@ export class Graphics {
     this.sun.target.position.set(b.x, b.y, b.z);
     this.sun.position.set(b.x - 60, b.y + 110, b.z + 50);
     this.sky.position.set(b.x, 0, b.z);
+    this.headlamp.visible = this.night && this.racing && b.build.lights;
+    this.headlamp.castShadow = !this.low && this.options.shadows;
+    this.headlamp.position.set(
+      b.x + Math.sin(b.heading) * 0.8,
+      b.y + 0.95,
+      b.z + Math.cos(b.heading) * 0.8,
+    );
+    this.headlamp.target.position.set(
+      b.x + Math.sin(b.heading) * 24,
+      b.y - 0.05,
+      b.z + Math.cos(b.heading) * 24,
+    );
   }
   draw(dt: number) {
     this.ssr.enabled =
