@@ -106,6 +106,8 @@ export function rankEntries(entries: RaceEntry[]) {
   });
 }
 export const MODE_DESCRIPTIONS: Record<Mode, string> = {
+  Career:
+    "Local career · earn credits, upgrade your starter bike and unlock licenses.",
   "Quick Race": "Three laps. Five riders. One perfect line.",
   Championship:
     "Five consecutive circuits. Points: 25 / 20 / 16 / 13 / 11. Highest total wins.",

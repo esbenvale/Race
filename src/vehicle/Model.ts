@@ -337,7 +337,7 @@ export class Rider {
       c.font = "700 68px sans-serif";
       c.fillText(String(build.number).padStart(2, "0"), 128, 77);
       c.font = "14px sans-serif";
-      c.fillText("RACE  /  MOTORSPORT", 128, 106);
+      c.fillText("VALEZOR GT / MOTORSPORT", 128, 106);
       patchMap = new T.CanvasTexture(canvas);
       patchMap.colorSpace = T.SRGBColorSpace;
       patchMap.anisotropy = 4;
@@ -681,6 +681,7 @@ export class Rider {
     crash = 0,
     dt = 1 / 60,
     frontTravel = 0,
+    pitch = 0,
   ) {
     this.poseShift = damp(this.poseShift, shift > 0 ? 1 : 0, 18, dt);
     this.poseLean = damp(this.poseLean, lean, 12, dt);
@@ -695,13 +696,17 @@ export class Rider {
         : this.build.rider === "Compact"
           ? 0.94
           : 1;
-    const shiftX = -lean * 0.11,
-      tuck = clamp(speed / 65, 0, 1),
+    const style = this.build.ridingStyle ?? "Classic",
+      hang = style === "Hang-off" ? 1.7 : style === "Attack" ? 1.35 : 1;
+    const wheelie = clamp(pitch * 4, 0, 0.5),
+      corner = clamp(Math.abs(lean), 0, 1);
+    const shiftX = -lean * 0.11 * hang,
+      tuck = clamp(speed / (style === "Attack" ? 48 : 65), 0, 1),
       hip = new T.Vector3(shiftX, 1.0 + (scale - 1) * 0.1, -0.35),
       shoulder = new T.Vector3(
         shiftX * 0.8,
         1.38 - tuck * 0.13 + brake * 0.055 + (scale - 1) * 0.35,
-        0.04 + tuck * 0.14,
+        0.04 + tuck * 0.14 + wheelie * 0.12,
       ),
       neck = shoulder.clone().add(new T.Vector3(0, 0.11, 0.07));
     if (crash > 0) {
@@ -730,7 +735,11 @@ export class Rider {
         hand,
         0.29 * scale,
         0.27 * scale,
-        new T.Vector3(sign, -0.3, -0.5),
+        new T.Vector3(
+          sign * (style === "Attack" ? 1.6 : 1),
+          -0.3 + corner * (style === "Attack" ? 0.3 : 0),
+          -0.5,
+        ),
       );
       this.bone(k, sh, elbow);
       this.bone(k + 1, elbow, hand);
@@ -744,12 +753,17 @@ export class Rider {
       );
       if (crash > 0)
         foot.copy(hipSide).add(new T.Vector3(sign * 0.15, -0.25, -0.42));
+      const inside = sign === -Math.sign(lean);
       const knee = this.ik(
         hipSide,
         foot,
         0.4 * scale,
         0.39 * scale,
-        new T.Vector3(sign * (0.45 + Math.abs(lean) * 0.8), -0.1, 1),
+        new T.Vector3(
+          sign * (0.45 + (inside ? corner * hang : corner * 0.25) * 0.8),
+          -0.1 - (inside ? corner * 0.4 : 0),
+          1,
+        ),
       );
       this.bone(k + 3, hipSide, knee);
       this.bone(k + 4, knee, foot);
@@ -1064,7 +1078,8 @@ export class BikeModel {
     this.suspensionRig.spring.add(damper);
     g.add(shock);
     const naked = build.bike === "Naked",
-      sport = build.bike === "Supersport";
+      sport = build.bike === "Supersport",
+      endurance = build.model === "Endurance" && !naked;
     // Distinct silhouettes and cockpit geometry, not a uniformly scaled skin.
     const tank = loft(
       naked
@@ -1093,28 +1108,41 @@ export class BikeModel {
             ],
       paint,
     );
-    tank.name = `${build.bike} sculpted fuel tank`;
+    if (endurance) {
+      tank.scale.x = 1.11;
+      tank.name = "Endurance expanded fuel tank";
+    } else tank.name = `${build.bike} sculpted fuel tank`;
     g.add(tank);
     if (!naked) {
       const nose = loft(
-        sport
+        endurance
           ? [
-              [0.3, 1.025, 0.16, 0.12],
-              [0.46, 1.06, 0.195, 0.14],
-              [0.61, 1.04, 0.19, 0.13],
-              [0.74, 0.99, 0.13, 0.085],
-              [0.82, 0.965, 0.06, 0.035],
+              [0.28, 1.055, 0.22, 0.12],
+              [0.47, 1.12, sport ? 0.23 : 0.27, 0.17],
+              [0.66, 1.1, 0.23, 0.15],
+              [0.83, 1.015, 0.2, 0.105],
+              [0.91, 0.99, 0.14, 0.06],
             ]
-          : [
-              [0.3, 1.015, 0.235, 0.085],
-              [0.47, 1.035, 0.265, 0.11],
-              [0.62, 1.02, 0.24, 0.09],
-              [0.735, 0.96, 0.205, 0.055],
-              [0.82, 0.94, 0.15, 0.025],
-            ],
+          : sport
+            ? [
+                [0.3, 1.025, 0.16, 0.12],
+                [0.46, 1.06, 0.195, 0.14],
+                [0.61, 1.04, 0.19, 0.13],
+                [0.74, 0.99, 0.13, 0.085],
+                [0.82, 0.965, 0.06, 0.035],
+              ]
+            : [
+                [0.3, 1.015, 0.235, 0.085],
+                [0.47, 1.035, 0.265, 0.11],
+                [0.62, 1.02, 0.24, 0.09],
+                [0.735, 0.96, 0.205, 0.055],
+                [0.82, 0.94, 0.15, 0.025],
+              ],
         paint,
       );
-      nose.name = `${build.bike} angular nose cowl`;
+      nose.name = endurance
+        ? "Endurance high-volume nose cowl"
+        : `${build.bike} angular nose cowl`;
       g.add(nose);
       const belly = loft(
         [
@@ -1211,7 +1239,11 @@ export class BikeModel {
             ],
       paint,
     );
-    tail.name = `${build.bike} tail profile`;
+    if (endurance) {
+      tail.scale.x = 1.2;
+      tail.scale.y = 0.97;
+      tail.name = "Endurance enclosed tail profile";
+    } else tail.name = `${build.bike} tail profile`;
     g.add(tail);
     if (!naked) {
       for (const side of [-1, 1]) {
@@ -1524,6 +1556,42 @@ export class BikeModel {
         ),
       );
     }
+    if (endurance) {
+      const housing = loft(
+        [
+          [0.73, 1.01, 0.19, 0.08],
+          [0.86, 1.02, 0.2, 0.08],
+          [0.93, 1.02, 0.17, 0.07],
+        ],
+        black,
+      );
+      housing.name = "Endurance twin projector housing";
+      g.add(housing);
+      for (const side of [-1, 1]) {
+        const lens = new T.Mesh(
+          new T.CircleGeometry(0.057, 32),
+          new T.MeshStandardMaterial({
+            color: 0xe5f6ff,
+            emissive: 0xc6e9ff,
+            emissiveIntensity: build.lights ? 1.5 : 0,
+            roughness: 0.12,
+          }),
+        );
+        lens.position.set(side * 0.085, 1.02, 0.937);
+        lens.name = "Endurance circular projector";
+        g.add(lens);
+      }
+      const tailBox = loft(
+        [
+          [-1.015, 1.055, 0.06, 0.055],
+          [-0.82, 1.04, 0.13, 0.08],
+          [-0.62, 0.97, 0.12, 0.05],
+        ],
+        paint,
+      );
+      tailBox.name = "Endurance tail cowl";
+      g.add(tailBox);
+    }
     if (build.kit === "Aero" && !naked)
       for (const side of [-1, 1]) {
         const wing = box(
@@ -1797,6 +1865,7 @@ export class BikeModel {
         0,
         dt,
         0,
+        b.pitch,
       );
     }
   }

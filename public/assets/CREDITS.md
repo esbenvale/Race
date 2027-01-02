@@ -83,7 +83,7 @@ Trees and boulders above now use imported source geometry. Desert shrub/loading 
 - **ambientCG Rock004**: https://ambientcg.com/a/Rock004 ; pinned mirror `zuujis-cc0/ambientcg-materials-rock` at `0e7d720233d02bc13228acd2a88e401654b6899a`.
 - **ambientCG Wood001**: https://ambientcg.com/a/Wood001 ; pinned mirror `zuujis-cc0/ambientcg-materials-wood` at `570ac46375400284215a535b863f34044aa6acde`.
 - Six unmodified 1K JPG color, OpenGL-normal and roughness maps renamed under `regional/`. Source paths, SHA-256 hashes, file sizes and CC0 terms are in `regional/MANIFEST.json` and `regional/LICENSE.txt`. Reproduce with `npm run assets:regions`.
-- Used as world-scaled surface treatments on original procedural regional buildings, walls, fences and layered rock geometry. They are photographic textures, not imported buildings or terrain scans. The existing concrete maps are reused on pale plaster/foundations. The existing daylight HDR is shared across the seven art-directed daylight rigs.
+- Used as world-scaled surface treatments on original procedural regional buildings, walls, fences and layered rock geometry. They are photographic textures, not imported buildings or terrain scans. The existing concrete maps are reused on pale plaster/foundations. The existing daylight HDR is shared across the eleven art-directed daylight rigs.
 
 ## Sporting bike/rider components — licensed imported geometry
 
@@ -93,3 +93,8 @@ Pinned distribution: [PandhuWibowo/asia-3d-assets](https://github.com/PandhuWibo
 - **Brake caliper:** Pandhu Wibowo / Asia 3D Assets contributors, CC BY 4.0. `assets/parts/motorcycle_brake_caliper/motorcycle_brake_caliper_lod1.glb` renamed unchanged; runtime fitting/material tint to match garage customization. Source: [pinned model](https://github.com/PandhuWibowo/asia-3d-assets/blob/a29684a11f6a017744e3649552e932bbcfac76cf/assets/parts/motorcycle_brake_caliper/motorcycle_brake_caliper_lod1.glb). License: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), also included as `models/bike/CC-BY-4.0.txt`. Changes do not imply source-author endorsement.
 - Source paths, exact revision, modifications, byte sizes and SHA-256 hashes: `models/bike/MANIFEST.json`. Reproduce with `npm run assets:bikes` (GitHub CLI required).
 - Sporting motorcycle bodies, helmet, rider suit, gloves, boots and crash-deformation system remain original procedural work. **No complete imported racing-bike model or full imported rider-body replacement is claimed.** Naked retains its existing geometry and does not load these components.
+
+
+## VΛLΞZ∅R GT menu background
+
+`ui/valezor-gt-backdrop.jpg` is AI-generated artwork created for this project: an empty wet pit lane at blue hour, without people or third-party game branding. It is **not a photograph, scanned circuit, HDRI or proprietary racing-game asset**. Used only as the menu background; live racing remains rendered Three.js geometry. No external runtime image service.

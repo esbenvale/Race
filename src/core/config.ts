@@ -1,7 +1,15 @@
+import { freshCareer, cleanCareer, type CareerState } from "./Career";
+import { DEFAULT_KEYS, DEFAULT_PAD, cleanKeys, cleanPad } from "./Bindings";
+import type { WeatherMode } from "../systems/SessionWeather";
 import { SPEED_UNITS, type SpeedUnit } from "./units";
 import { clamp } from "./math";
 export type Mode =
-  "Quick Race" | "Championship" | "Time Trial" | "Practice" | "Free Ride";
+  | "Quick Race"
+  | "Championship"
+  | "Time Trial"
+  | "Practice"
+  | "Free Ride"
+  | "Career";
 export const HANDLING_LEVELS = [
   "Arcade",
   "Assisted",
@@ -13,6 +21,7 @@ export type BikeClass = "Superbike" | "Supersport" | "Naked";
 export interface Build {
   name: string;
   bike: BikeClass;
+  model: "Factory" | "Endurance";
   paint: string;
   finish: "Gloss" | "Matte" | "Metallic" | "Pearl";
   livery: "Factory" | "Stripes" | "Stealth";
@@ -52,6 +61,7 @@ export interface Build {
   abs: number;
   frameFlex: number;
   rider: "Athletic" | "Tall" | "Compact";
+  ridingStyle: "Classic" | "Hang-off" | "Attack";
   helmet: "Race" | "Street";
   suit: "One-piece" | "Two-piece";
   suitColor: string;
@@ -64,6 +74,7 @@ export interface Build {
 export const DEFAULT_BUILD: Build = {
   name: "Factory 01",
   bike: "Superbike",
+  model: "Factory",
   paint: "#c1f663",
   finish: "Gloss",
   livery: "Factory",
@@ -103,6 +114,7 @@ export const DEFAULT_BUILD: Build = {
   abs: 0,
   frameFlex: 50,
   rider: "Athletic",
+  ridingStyle: "Classic",
   helmet: "Race",
   suit: "One-piece",
   suitColor: "#242b2d",
@@ -249,13 +261,24 @@ export function getSpec(b: Build): BikeSpec {
     Naked: [190, 99, 103, 11500, 0.46, 1.24],
   };
   const [mass, power, torque, redline, drag, grip] = bases[b.bike];
+  const endurance = b.model === "Endurance" && b.bike !== "Naked";
   return {
-    mass: mass + 76,
-    power: power * (1 + b.engine * 0.065 + b.ecu * 0.028 + b.pipe * 0.023),
-    torque: torque * (1 + b.engine * 0.06 + b.ecu * 0.025 + b.pipe * 0.018),
+    mass: mass + 76 + (endurance ? 8 : 0),
+    power:
+      power *
+      (endurance ? 0.94 : 1) *
+      (1 + b.engine * 0.065 + b.ecu * 0.028 + b.pipe * 0.023),
+    torque:
+      torque *
+      (endurance ? 1.04 : 1) *
+      (1 + b.engine * 0.06 + b.ecu * 0.025 + b.pipe * 0.018),
     redline: redline + b.ecu * 180,
     idle: 1500,
-    drag: drag * (1 - (b.aero - 50) * 0.0015) * (b.kit === "Aero" ? 0.97 : 1),
+    drag:
+      drag *
+      (endurance ? 1.06 : 1) *
+      (1 - (b.aero - 50) * 0.0015) *
+      (b.kit === "Aero" ? 0.97 : 1),
     grip: grip * { Road: 0.86, Sport: 1, Slick: 1.1 }[b.tire],
     brake: 9.4 * (1 + b.brakes * 0.075),
     wheelbase: b.bike === "Naked" ? 1.45 : 1.42,
@@ -287,6 +310,15 @@ export interface SavedData {
   reflections: boolean;
   routeEvents: boolean;
   colorGrade: "Natural" | "Cinema" | "Neutral";
+  career: CareerState;
+  weather: WeatherMode;
+  daylightCycle: boolean;
+  springButtons: boolean;
+  lensEffects: boolean;
+  bloom: boolean;
+  ambientOcclusion: boolean;
+  keys: typeof DEFAULT_KEYS;
+  pad: typeof DEFAULT_PAD;
 }
 export function cleanBuild(raw: Partial<Build>): Build {
   const b = { ...DEFAULT_BUILD };
@@ -318,6 +350,7 @@ export function cleanBuild(raw: Partial<Build>): Build {
     if (typeof def === "string" && typeof v === "string") {
       const options: Partial<Record<keyof Build, string[]>> = {
         bike: ["Superbike", "Supersport", "Naked"],
+        model: ["Factory", "Endurance"],
         finish: ["Gloss", "Matte", "Metallic", "Pearl"],
         livery: ["Factory", "Stripes", "Stealth"],
         wheels: ["Forged", "Split spoke"],
@@ -327,6 +360,7 @@ export function cleanBuild(raw: Partial<Build>): Build {
         kit: ["Aero", "Standard"],
         tire: ["Road", "Sport", "Slick"],
         rider: ["Athletic", "Tall", "Compact"],
+        ridingStyle: ["Classic", "Hang-off", "Attack"],
         helmet: ["Race", "Street"],
         suit: ["One-piece", "Two-piece"],
         visor: ["Smoke", "Gold", "Clear"],
@@ -340,6 +374,7 @@ export function cleanBuild(raw: Partial<Build>): Build {
         (b as any)[key] = v;
     }
   }
+  if (b.bike === "Naked") b.model = "Factory";
   return b;
 }
 export function setupPreset(build: Build, preset: string) {
@@ -389,11 +424,34 @@ export function loadSave(): SavedData {
     reflections: true,
     routeEvents: true,
     colorGrade: "Natural",
+    career: freshCareer(),
+    weather: "Static",
+    daylightCycle: false,
+    springButtons: true,
+    lensEffects: true,
+    bloom: true,
+    ambientOcclusion: true,
+    keys: { ...DEFAULT_KEYS },
+    pad: { ...DEFAULT_PAD },
   };
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
     if (s?.version === 1) {
       fresh.current = cleanBuild(s.current || {});
+      fresh.career = cleanCareer(s.career);
+      fresh.keys = cleanKeys(s.keys);
+      fresh.pad = cleanPad(s.pad);
+      if (["Static", "Dry", "Rain", "Changeable"].includes(s.weather))
+        fresh.weather = s.weather;
+      if (typeof s.daylightCycle === "boolean")
+        fresh.daylightCycle = s.daylightCycle;
+      for (const key of [
+        "springButtons",
+        "lensEffects",
+        "bloom",
+        "ambientOcclusion",
+      ] as const)
+        if (typeof s[key] === "boolean") fresh[key] = s[key];
       fresh.builds = Array.isArray(s.builds)
         ? s.builds.slice(0, 12).map(cleanBuild)
         : [];
@@ -440,4 +498,16 @@ export function persist(s: SavedData) {
   } catch {
     return false;
   }
+}
+
+export function machineName(b: Pick<Build, "bike" | "model">) {
+  return b.model === "Endurance" && b.bike !== "Naked"
+    ? b.bike === "Superbike"
+      ? "VX–1000 E"
+      : "VX–600 E"
+    : b.bike === "Superbike"
+      ? "VX–1000 R"
+      : b.bike === "Supersport"
+        ? "VX–600 RS"
+        : "VX–900 N";
 }

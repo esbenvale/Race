@@ -3092,3 +3092,552 @@ kbd {
 #tire-status {
   font-variant-numeric: tabular-nums;
 }
+
+/* VALEZOR GT: tactile app controls, respecting existing race input hit boxes. */
+:root {
+  --bg: #0b121b;
+  --panel: #141f2d;
+  --line: rgba(152, 193, 224, 0.18);
+  --muted: #9aaebb;
+}
+button {
+  border-radius: 12px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    color 0.15s,
+    background 0.15s,
+    box-shadow 0.15s,
+    filter 0.15s;
+}
+button.app-pressed:not(:disabled) {
+  scale: 0.955;
+  filter: brightness(0.86);
+  box-shadow: inset 0 3px 8px #0008 !important;
+}
+.primary,
+.secondary,
+.icon-button,
+.garage-tabs button,
+.mode-tabs button,
+.replay-buttons button,
+.setup-presets button {
+  border: 1px solid #d6efff2b;
+  box-shadow:
+    inset 0 1px 0 #ffffff2c,
+    0 4px 0 #0006,
+    0 9px 16px #0003;
+  min-height: 46px;
+}
+.primary {
+  background: linear-gradient(155deg, #dbff9b, #a9e548);
+  color: #13200d;
+  clip-path: none;
+}
+.secondary {
+  background: linear-gradient(160deg, #283d50, #142331);
+}
+.icon-button {
+  background: linear-gradient(145deg, #304353e6, #111e2be6);
+}
+button:disabled {
+  cursor: not-allowed;
+  filter: saturate(0.4);
+}
+.topbar {
+  gap: 22px;
+  margin: 0 3%;
+  height: 90px;
+}
+.topbar nav {
+  gap: 10px;
+}
+.topbar nav button {
+  padding: 12px;
+  min-height: 44px;
+}
+.brand,
+.race-brand {
+  font-style: normal;
+  letter-spacing: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.brand {
+  min-width: 190px;
+  padding: 9px 10px;
+}
+.brand .brand-name,
+.race-brand .brand-name {
+  font-size: 22px;
+  font-weight: 950;
+  letter-spacing: 1px;
+  vertical-align: baseline;
+  line-height: 1.1;
+}
+.brand-name b {
+  color: var(--lime);
+  font-style: italic;
+}
+.brand small,
+.race-brand small {
+  font-size: 8px;
+  letter-spacing: 1px;
+  font-weight: 600;
+  color: #b9cbd6;
+  text-transform: uppercase;
+}
+.race-brand {
+  min-width: 150px;
+}
+.race-brand .brand-name {
+  font-size: 17px;
+}
+.race-brand small {
+  font-size: 6px;
+}
+.menu-backdrop {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #081019ef 0%, #081019b0 40%, #07111a2b 100%),
+    url("/assets/ui/valezor-gt-backdrop.jpg") center/cover;
+  z-index: 0;
+  pointer-events: none !important;
+}
+#ui.home > :not(.menu-backdrop) {
+  z-index: 1;
+}
+.home .topbar {
+  z-index: 4 !important;
+}
+.home .hero {
+  top: 22%;
+}
+.home .hero h1 {
+  font-size: clamp(30px, 4vw, 64px);
+  letter-spacing: -2px;
+  line-height: 1.02;
+  margin: 16px 0;
+}
+.home-wordmark {
+  font-size: clamp(28px, 4.6vw, 72px);
+  font-weight: 950;
+  font-style: italic;
+  letter-spacing: 2px;
+  color: #f5fbff;
+  text-shadow: 0 3px 26px #b0e9ff45;
+  margin: 8px 0 22px;
+}
+.presented-by {
+  color: #bbcedb;
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.hero .eyebrow {
+  color: var(--lime);
+}
+.home .hero-machine {
+  background: #0a1523c7;
+  padding: 18px 22px;
+  border: 1px solid #b7deff28;
+  border-radius: 18px;
+  bottom: 17%;
+  top: auto;
+}
+.home .home-bottom {
+  background: linear-gradient(0deg, #07111af5, #07111a90);
+  border-radius: 18px 18px 0 0;
+  padding: 18px 24px;
+}
+.hero-actions {
+  gap: 14px;
+}
+.hero-actions button {
+  min-height: 58px;
+  border-radius: 14px;
+}
+.featured-track {
+  border-radius: 16px;
+  background: #162638ca;
+  padding: 14px;
+  border: 1px solid var(--line);
+}
+.track-card,
+.garage-panel,
+.modal,
+.credits-panel {
+  border-radius: 18px;
+  background-color: #14212bec;
+  border: 1px solid #a5cce32a;
+  box-shadow: 0 18px 60px #0004;
+}
+.track-card {
+  box-shadow:
+    inset 0 1px 0 #ffffff18,
+    0 5px 0 #0005;
+}
+.modal {
+  overscroll-behavior: contain;
+}
+input[type="range"] {
+  min-height: 30px;
+  accent-color: var(--lime);
+}
+@media (max-width: 1000px) {
+  .topbar {
+    gap: 10px;
+    height: 74px;
+  }
+  .brand {
+    min-width: 150px;
+  }
+  .brand .brand-name {
+    font-size: 17px;
+  }
+  .brand small {
+    font-size: 6px;
+  }
+  .topbar nav {
+    gap: 2px;
+  }
+  .topbar nav button {
+    font-size: 8px;
+    padding: 10px 7px;
+  }
+  .header-right {
+    gap: 8px;
+  }
+  .home .hero {
+    top: 24%;
+  }
+  .home .hero h1 {
+    font-size: 34px;
+  }
+  .home-wordmark {
+    font-size: 35px;
+    margin: 5px 0 12px;
+  }
+  .presented-by {
+    font-size: 8px;
+  }
+  .home .hero-machine {
+    display: none;
+  }
+  .home .hero-copy {
+    font-size: 11px;
+    line-height: 1.6;
+  }
+  .home .hero-actions button {
+    min-height: 48px;
+  }
+  .home .featured-track {
+    display: none;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .topbar {
+    height: 62px;
+  }
+  .home .hero {
+    top: 23%;
+  }
+  .home-wordmark {
+    font-size: 30px;
+    margin: 5px 0 12px;
+  }
+  .home .hero h1 {
+    font-size: 27px;
+    margin: 10px 0;
+  }
+  .home .hero .eyebrow,
+  .home .hero-copy {
+    display: none;
+  }
+  .home .home-bottom {
+    padding: 8px 20px;
+    bottom: 0;
+  }
+  .home .home-bottom .stat strong {
+    font-size: 21px;
+  }
+  .home .hero-actions {
+    margin-top: 14px;
+  }
+  .home .hero-actions button {
+    padding: 12px 18px;
+  }
+  .race-brand small {
+    display: none;
+  }
+  .race-brand {
+    min-width: 120px;
+  }
+  .race-brand .brand-name {
+    font-size: 13px;
+  }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .topbar {
+    height: 130px;
+    align-content: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .topbar nav {
+    order: 3;
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .topbar nav button {
+    font-size: 9px;
+    flex: 1;
+  }
+  .header-right .offline {
+    display: none;
+  }
+  .home .hero {
+    top: 25%;
+    left: 6%;
+    right: 6%;
+    width: auto;
+  }
+  .home-wordmark {
+    font-size: 38px;
+  }
+  .home .hero h1 {
+    font-size: 39px;
+  }
+  .home .hero-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .home .home-bottom .stat,
+  .home .drag-hint {
+    display: none;
+  }
+  .home .hero-copy {
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none !important;
+  }
+  button.app-pressed:not(:disabled) {
+    scale: 1;
+  }
+}
+
+.career-page {
+  position: absolute;
+  inset: 92px 0 0;
+  overflow-y: auto;
+  background: linear-gradient(125deg, #0b1624f2, #142737e8);
+  padding-bottom: 60px;
+}
+.career-wallet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 12px 0 18px;
+}
+.career-wallet b {
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: #2a3d4c;
+  color: var(--lime);
+  font-size: 23px;
+  font-variant-numeric: tabular-nums;
+}
+.career-wallet span {
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+.career-page .field-note {
+  max-width: 900px;
+  line-height: 1.65;
+}
+.career-upgrades {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 22px 0;
+}
+.career-upgrades button {
+  flex: 1;
+  min-width: 145px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.career-upgrades small {
+  color: var(--lime);
+}
+.career-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.career-grid .track-card {
+  height: auto;
+  min-height: 180px;
+  padding: 24px;
+  text-align: left;
+  color: #eaf4f8;
+  white-space: normal;
+}
+.career-grid .track-card:disabled {
+  opacity: 0.45;
+}
+.career-grid h3 {
+  font-size: 22px;
+  margin: 14px 0;
+}
+.career-grid p {
+  font-size: 12px;
+  line-height: 1.6;
+  min-height: 38px;
+}
+.career-grid b,
+.career-reward {
+  color: var(--lime);
+  font-size: 13px;
+}
+.binding-settings {
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 12px;
+}
+.binding-settings summary {
+  min-height: 44px;
+  cursor: pointer;
+  align-content: center;
+}
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 4px;
+}
+@media (max-width: 1000px) {
+  .career-page {
+    top: 76px;
+  }
+  .career-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .career-page {
+    top: 62px;
+  }
+  .career-page .page-title h1 {
+    font-size: 30px;
+  }
+  .career-grid .track-card {
+    padding: 18px;
+  }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .career-page {
+    top: 132px;
+  }
+  .career-grid {
+    grid-template-columns: 1fr;
+  }
+  .career-upgrades button {
+    min-width: 40%;
+  }
+  .career-page h1 {
+    font-size: 35px;
+  }
+}
+
+/* Two fixed header rows on narrow screens: inherited 100% nav height must not overflow. */
+@media (max-width: 600px) and (orientation: portrait) {
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 65px 52px;
+    height: 130px;
+    align-content: start;
+    align-items: center;
+    gap: 0;
+  }
+  .topbar .brand {
+    min-width: 0;
+    padding: 8px 2px;
+  }
+  .topbar .brand .brand-name {
+    font-size: 16px;
+    letter-spacing: 0.3px;
+    margin-left: 0;
+  }
+  .topbar .brand small {
+    font-size: 5px;
+    letter-spacing: 0.5px;
+  }
+  .topbar .header-right {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 7px;
+  }
+  .topbar .app-version {
+    font-size: 8px;
+  }
+  .topbar nav {
+    grid-column: 1/-1;
+    grid-row: 2;
+    height: 48px;
+    min-height: 0;
+    width: 100%;
+  }
+  .topbar nav button {
+    height: 44px;
+    min-height: 44px;
+  }
+  .topbar .icon-button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .home .home-bottom {
+    display: none;
+  }
+}
+.home .drag-hint {
+  display: none;
+}
+.home .hero-machine {
+  max-width: 235px;
+}
+
+.asset-status {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  font-size: 7px;
+  letter-spacing: 0.8px;
+  padding: 5px 8px;
+  color: #9eb2bd;
+  background: #0a1520c9;
+  border-radius: 0 0 7px 7px;
+  pointer-events: none;
+}
+.asset-status:empty {
+  display: none;
+}
+.asset-status.loading-detail {
+  color: var(--lime);
+}

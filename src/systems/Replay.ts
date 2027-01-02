@@ -1,3 +1,4 @@
+import { WATER_BINS } from "./SessionWeather";
 import type { Motorcycle } from "../physics/Motorcycle";
 import { clamp, lerp, wrapAngle } from "../core/math";
 /** Bounded replay transport. Seeking never steps live physics or race clocks. */
@@ -22,6 +23,11 @@ export class ReplayClock {
  * The first 18 fields retain the prior rig/engine layout; inputs extend it. */
 export class Replay {
   data: Float32Array;
+  readonly conditions = new Float32Array(24000 * 3);
+  readonly playbackConditions = { rain: 0, mean: 0, daylight: 1 };
+  readonly waterFrames = new Uint8Array(1200 * WATER_BINS * 3);
+  readonly playbackWater = new Float32Array(WATER_BINS * 3);
+  dynamicWeather = false;
   count = 0;
   capacity = 24000;
   stride: number;
@@ -29,7 +35,7 @@ export class Replay {
   duration = 0;
   readonly markers: { time: number; label: string }[] = [];
   constructor(public bikes: number) {
-    this.stride = bikes * 32;
+    this.stride = bikes * 33;
     this.data = new Float32Array(this.capacity * this.stride);
   }
   get endTime() {
@@ -39,7 +45,12 @@ export class Replay {
     if (this.markers.length < 512)
       this.markers.push({ time: Math.max(0, time), label });
   }
-  record(dt: number, bikes: Motorcycle[]) {
+  record(
+    dt: number,
+    bikes: Motorcycle[],
+    conditions = { rain: 0, mean: 0, daylight: 1 },
+    water?: Float32Array,
+  ) {
     if (this.count >= this.capacity) return;
     this.timer += dt;
     this.duration += dt;
@@ -50,6 +61,15 @@ export class Replay {
       bikes[0].impactSequence > this.data[(this.count - 1) * this.stride + 16]
     )
       this.mark("Impact");
+    if (water && this.count % 20 === 0) {
+      const base = Math.floor(this.count / 20) * water.length;
+      for (let j = 0; j < water.length; j++)
+        this.waterFrames[base + j] = Math.round(water[j] * 255);
+    }
+    this.conditions.set(
+      [conditions.rain, conditions.mean, conditions.daylight],
+      this.count * 3,
+    );
     let i = this.count++ * this.stride;
     for (const b of bikes)
       for (const v of [
@@ -85,6 +105,7 @@ export class Replay {
         b.frontLoad,
         b.rearLoad,
         b.availableGrip,
+        b.surfaceWetness,
       ])
         this.data[i++] = v;
   }
@@ -94,9 +115,37 @@ export class Replay {
       frame = Math.floor(pos),
       next = Math.min(frame + 1, this.count - 1),
       alpha = pos - frame;
+    this.playbackConditions.rain = lerp(
+      this.conditions[frame * 3],
+      this.conditions[next * 3],
+      alpha,
+    );
+    this.playbackConditions.mean = lerp(
+      this.conditions[frame * 3 + 1],
+      this.conditions[next * 3 + 1],
+      alpha,
+    );
+    this.playbackConditions.daylight = lerp(
+      this.conditions[frame * 3 + 2],
+      this.conditions[next * 3 + 2],
+      alpha,
+    );
+    if (this.dynamicWeather) {
+      const a = Math.floor(frame / 20),
+        b = Math.min(a + 1, Math.floor((this.count - 1) / 20)),
+        f = (pos % 20) / 20,
+        size = this.playbackWater.length;
+      for (let j = 0; j < size; j++)
+        this.playbackWater[j] =
+          lerp(
+            this.waterFrames[a * size + j],
+            this.waterFrames[b * size + j],
+            f,
+          ) / 255;
+    }
     bikes.forEach((b, n) => {
-      const i = frame * this.stride + n * 32,
-        j = next * this.stride + n * 32;
+      const i = frame * this.stride + n * 33,
+        j = next * this.stride + n * 33;
       const value = (k: number) =>
           lerp(this.data[i + k], this.data[j + k], alpha),
         discrete = (k: number) => this.data[i + k];
@@ -134,6 +183,7 @@ export class Replay {
       b.frontLoad = value(29);
       b.rearLoad = value(30);
       b.availableGrip = value(31);
+      b.surfaceWetness = value(32);
       b.recoveryTime = 0;
       b.recoveryLean = 0;
       b.snapshot();

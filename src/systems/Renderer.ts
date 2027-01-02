@@ -43,8 +43,12 @@ export class Graphics {
     wetRoad: true,
     reflections: true,
     colorGrade: "Natural",
+    lensEffects: true,
+    bloom: true,
+    ambientOcclusion: true,
   };
   grade = new ColorGradePass();
+  private projectedSun = new T.Vector3();
   ssr: SSRPass;
   hdrSky?: T.DataTexture;
   hdrEnvironment?: T.WebGLRenderTarget;
@@ -143,13 +147,14 @@ export class Graphics {
           hdrMap: { value: null },
           hasHDR: { value: false },
           night: { value: 0 },
+          illumination: { value: 1 },
           top: { value: new T.Color(0x789dba) },
           bottom: { value: new T.Color(0xdbe4d7) },
           sun: { value: new T.Vector3(-0.43, 0.79, 0.43).normalize() },
         },
         vertexShader:
           "varying vec3 vPos; void main(){vPos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-        fragmentShader: `uniform vec3 top,bottom,sun;uniform sampler2D hdrMap;uniform bool hasHDR;uniform float night;varying vec3 vPos;
+        fragmentShader: `uniform vec3 top,bottom,sun;uniform sampler2D hdrMap;uniform bool hasHDR;uniform float night,illumination;varying vec3 vPos;
           void main(){vec3 dir=normalize(vPos);float h=dir.y;float mu=max(dot(dir,sun),0.);
           vec3 color=mix(bottom,top,pow(max(h,0.),.48));
           color+=mix(vec3(1.,.77,.43)*pow(mu,28.)*.22+vec3(2.7,2.2,1.4)*pow(mu,1400.),vec3(.38,.5,.75)*pow(mu,6000.),night);
@@ -160,7 +165,7 @@ export class Graphics {
             vec2 uv=vec2(atan(sampleDir.z,sampleDir.x)*.159154943+.5,asin(clamp(sampleDir.y,-1.,1.))*.318309886+.5);
             color=mix(bottom,texture2D(hdrMap,uv).rgb*.72,smoothstep(-.025,.25,h));
           }
-          gl_FragColor=vec4(color,1.);
+          gl_FragColor=vec4(color*(.18+.82*illumination),1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           }`,
@@ -269,7 +274,16 @@ export class Graphics {
   configure(
     options: Pick<SavedData, "motionBlur" | "volumetrics" | "shadows"> &
       Partial<
-        Pick<SavedData, "speedSense" | "wetRoad" | "reflections" | "colorGrade">
+        Pick<
+          SavedData,
+          | "speedSense"
+          | "wetRoad"
+          | "reflections"
+          | "colorGrade"
+          | "lensEffects"
+          | "bloom"
+          | "ambientOcclusion"
+        >
       >,
   ) {
     this.options = {
@@ -280,6 +294,10 @@ export class Graphics {
       wetRoad: options.wetRoad ?? this.options.wetRoad,
       reflections: options.reflections ?? this.options.reflections,
       colorGrade: options.colorGrade ?? this.options.colorGrade,
+      lensEffects: options.lensEffects ?? this.options.lensEffects,
+      bloom: options.bloom ?? this.options.bloom,
+      ambientOcclusion:
+        options.ambientOcclusion ?? this.options.ambientOcclusion,
     };
     this.renderer.shadowMap.enabled = !this.low && this.options.shadows;
     this.blur.reset();
@@ -339,6 +357,7 @@ export class Graphics {
   }
   race(sky: number, night = false, routeId = "") {
     this.routeLook = night ? undefined : ROUTE_LOOKS[routeId];
+    (this.sky.material as T.ShaderMaterial).uniforms.illumination.value = 1;
     this.sunOffset.fromArray(this.routeLook?.direction ?? [-60, 110, 50]);
     this.racing = true;
     this.night = night;
@@ -577,7 +596,10 @@ export class Graphics {
       !this.low &&
       this.options.wetRoad &&
       this.options.reflections;
-    this.ao.enabled = this.quality === "High" && !this.ssr.enabled;
+    this.ao.enabled =
+      this.quality === "High" &&
+      !this.ssr.enabled &&
+      this.options.ambientOcclusion;
     if (this.ssr.enabled) {
       // Three's SSRPass copies these only on resize; our speed FOV changes every
       // frame. Stale projection matrices make reflection rays miss the bike.
@@ -595,6 +617,28 @@ export class Graphics {
       });
       this.ssr.selects = surfaces;
     }
+    this.bloom.enabled = this.options.bloom;
+    this.projectedSun
+      .copy(this.sun.position)
+      .sub(this.sun.target.position)
+      .normalize()
+      .multiplyScalar(400)
+      .add(this.camera.position)
+      .project(this.camera);
+    this.grade.uniforms.sunUV.value.set(
+      this.projectedSun.x * 0.5 + 0.5,
+      this.projectedSun.y * 0.5 + 0.5,
+    );
+    this.grade.uniforms.lens.value =
+      this.options.lensEffects &&
+      !this.low &&
+      this.racing &&
+      !this.night &&
+      this.projectedSun.z < 1 &&
+      Math.abs(this.projectedSun.x) < 1 &&
+      Math.abs(this.projectedSun.y) < 1
+        ? 0.65
+        : 0;
     this.grade.uniforms.grade.value =
       this.options.colorGrade === "Neutral"
         ? 0

@@ -1,3 +1,18 @@
+import { assetStatus } from "./systems/AssetStatus";
+import {
+  CAREER_EVENTS,
+  careerBuild,
+  completeCareer,
+  purchaseUpgrade,
+} from "./core/Career";
+import {
+  DEFAULT_KEYS,
+  DEFAULT_PAD,
+  cleanKeys,
+  cleanPad,
+} from "./core/Bindings";
+import { SessionWeather } from "./systems/SessionWeather";
+import { WeatherFX } from "./systems/WeatherFX";
 import "./style.css";
 import * as T from "three";
 import {
@@ -72,6 +87,19 @@ class Game {
   garagePointer = new Map<number, { x: number; y: number }>();
   pinchDistance = 0;
   buildBusy = false;
+  activeCareerEvent: string | null = null;
+  weather = new SessionWeather();
+  rainFX = new WeatherFX();
+  replayHighlightEnd = Infinity;
+  private weatherBaseline = {
+    sun: 1,
+    fill: 1,
+    environment: 1,
+    exposure: 1,
+    fog: 0.0026,
+  };
+  private audioDirection = new T.Vector3();
+  private weatherFogColor = new T.Color();
   constructor() {
     this.graphics = new Graphics(
       document.querySelector<HTMLCanvasElement>("#scene")!,
@@ -81,7 +109,9 @@ class Game {
     this.audio.setVolume(this.save.volume);
     this.audio.setMuted(this.save.muted);
     this.input.sensitivity = this.save.sensitivity;
-    this.graphics.scene.add(this.garage, this.effects.group);
+    this.input.bindings = this.save.keys;
+    this.input.padBindings = this.save.pad;
+    this.graphics.scene.add(this.garage, this.effects.group, this.rainFX.group);
     this.ui.onAction = (a, v) => void this.action(a, v);
     this.ui.onBuild = (k, v) => this.changeBuild(k, v);
     this.input.onAction = (a) => void this.action(a);
@@ -136,9 +166,15 @@ class Game {
   }
   show(screen: Screen) {
     const garage =
-      ["home", "garage", "select", "help", "settings", "credits"].includes(
-        screen,
-      ) && !this.environment?.visible;
+      [
+        "home",
+        "garage",
+        "select",
+        "help",
+        "settings",
+        "credits",
+        "career",
+      ].includes(screen) && !this.environment?.visible;
     this.garage.visible = garage;
     this.preview.root.visible = garage;
     this.graphics.camera.up.set(0, 1, 0);
@@ -148,6 +184,16 @@ class Game {
   }
   async action(action: string, value?: any) {
     if (this.replaying && action.startsWith("replay-")) {
+      if (action === "replay-highlight") {
+        const time = Number(value);
+        if (Number.isFinite(time)) {
+          this.seekReplay(Math.max(0, time - 2));
+          this.replayClock.rate = 0.25;
+          this.replayClock.paused = false;
+          this.replayHighlightEnd = Math.min(this.replay.endTime, time + 3);
+        }
+        return;
+      }
       if (action === "replay-toggle") {
         if (this.replayClock.time >= this.replay.endTime) this.seekReplay(0);
         this.replayClock.paused = !this.replayClock.paused;
@@ -251,8 +297,64 @@ class Game {
       }
       return;
     }
+    if (action === "career") {
+      this.leaveRace();
+      this.activeCareerEvent = null;
+      this.show("career");
+      return;
+    }
+    if (action === "career-upgrade") {
+      const result = purchaseUpgrade(this.save.career, String(value));
+      this.save.career = result.state;
+      this.saveProfile();
+      this.show("career");
+      this.ui.toast(result.message);
+      return;
+    }
+    if (action === "career-event") {
+      if (this.buildBusy) return;
+      const event = CAREER_EVENTS.find((e) => e.id === value);
+      if (!event || this.save.career.stars < event.stars) return;
+      this.activeCareerEvent = event.id;
+      this.trackIndex = TRACKS.findIndex((t) => t.id === event.track);
+      this.mode = "Career";
+      this.championship = false;
+      await this.startRace();
+      return;
+    }
+    if (action === "binding" || action === "pad-binding") {
+      const isPad = action === "pad-binding",
+        current = isPad ? this.save.pad : this.save.keys;
+      if (!Object.hasOwn(current, value.key)) return;
+      const candidate = { ...current, [value.key]: value.value },
+        clean = isPad ? cleanPad(candidate) : cleanKeys(candidate);
+      if (JSON.stringify(candidate) !== JSON.stringify(clean)) {
+        this.ui.toast("Choose a unique, valid binding");
+        this.show("settings");
+        return;
+      }
+      if (isPad) this.save.pad = clean as typeof this.save.pad;
+      else this.save.keys = clean as typeof this.save.keys;
+      this.input.clear();
+      this.input.bindings = this.save.keys;
+      this.input.padBindings = this.save.pad;
+      this.saveProfile();
+      return;
+    }
+    if (action === "reset-bindings") {
+      this.save.keys = { ...DEFAULT_KEYS };
+      this.save.pad = { ...DEFAULT_PAD };
+      this.input.bindings = this.save.keys;
+      this.input.padBindings = this.save.pad;
+      this.input.clear();
+      this.saveProfile();
+      this.show("settings");
+      return;
+    }
     if (action === "home" || action === "garage" || action === "select") {
       this.leaveRace();
+      this.activeCareerEvent = null;
+      if (this.mode === "Career") this.mode = "Quick Race";
       this.show(action);
       return;
     }
@@ -325,6 +427,7 @@ class Game {
         void this.audio.unlock().then(() => this.audio.cue("ui"));
       this.input.sensitivity = this.save.sensitivity;
       this.graphics.configure(this.save);
+      this.ui.root.dataset.spring = this.save.springButtons ? "on" : "off";
       this.environment?.userData.setWet?.(this.save.wetRoad);
       this.effects.group.visible = this.save.particles;
       if (!this.save.particles) this.effects.clear();
@@ -422,6 +525,7 @@ class Game {
       this.effects.clear();
       this.models.forEach((m) => m.crashRig.reset());
       this.replayClock = new ReplayClock();
+      this.replayHighlightEnd = Infinity;
       this.replayFocus = 0;
       this.replayCamera = "Orbit";
       this.graphics.replayZoom = 1;
@@ -447,6 +551,7 @@ class Game {
     }
   }
   seekReplay(time: number) {
+    this.replayHighlightEnd = Infinity;
     this.replayClock.seek(time, this.replay.endTime);
     this.effects.clear();
     this.models.forEach((m) => m.crashRig.reset());
@@ -481,6 +586,7 @@ class Game {
     this.save.current = cleanBuild({ ...this.save.current, [key]: value });
     this.saveProfile();
     this.ui.updateSpecs(this.save.current);
+    if (key === "bike" || key === "model") this.show("garage");
     clearTimeout(this.buildTimer);
     this.buildTimer = window.setTimeout(
       () => this.rebuildPreview(),
@@ -514,6 +620,7 @@ class Game {
     void this.audio.unlock().then(() => this.audio.cue("resume"));
   }
   leaveRace() {
+    this.rainFX.group.visible = false;
     if (this.running) this.audio.cue("shutdown");
     this.running = false;
     this.replaying = false;
@@ -537,6 +644,8 @@ class Game {
   async startRace() {
     if (this.buildBusy) return;
     this.buildBusy = true;
+    this.ui.root.inert = true;
+    this.ui.root.setAttribute("aria-busy", "true");
     this.running = false;
     this.ui.toast("Preparing the grid…");
     try {
@@ -565,6 +674,10 @@ class Game {
         disposeGroup(this.environment);
       }
       this.track = new Track(TRACKS[this.trackIndex]);
+      this.weather = new SessionWeather(
+        this.mode === "Time Trial" ? "Dry" : this.save.weather,
+        this.mode !== "Time Trial" && this.save.daylightCycle,
+      );
       this.routeEvents = new RouteEvents(
         this.track,
         this.save.routeEvents && this.mode !== "Time Trial",
@@ -577,13 +690,19 @@ class Game {
       this.garage.visible = false;
       this.preview.root.visible = false;
       const rivals =
-        this.mode === "Quick Race" || this.mode === "Championship" ? 4 : 0;
+        this.mode === "Quick Race" ||
+        this.mode === "Championship" ||
+        this.mode === "Career"
+          ? 4
+          : 0;
       const names = ["YOU", "M. Costa", "A. Tanaka", "L. Rossi", "S. Weber"];
       const colors = ["", "#e68666", "#e8e4d3", "#8caadb", "#cfd099"];
       for (let i = 0; i <= rivals; i++) {
         const build: Build =
           i === 0
-            ? { ...this.save.current }
+            ? this.mode === "Career"
+              ? careerBuild(this.save.current, this.save.career)
+              : { ...this.save.current }
             : {
                 ...DEFAULT_BUILD,
                 paint: colors[i],
@@ -613,7 +732,12 @@ class Game {
           t,
           tracker: new LapTracker(
             t,
-            this.mode === "Practice" || this.mode === "Free Ride" ? 999 : 3,
+            this.mode === "Practice" || this.mode === "Free Ride"
+              ? 999
+              : this.mode === "Career"
+                ? (CAREER_EVENTS.find((e) => e.id === this.activeCareerEvent)
+                    ?.laps ?? 1)
+                : 3,
           ),
         });
         if (i > 0)
@@ -649,6 +773,14 @@ class Game {
         this.track.info.id === "metro",
         this.track.info.id,
       );
+      this.weatherBaseline = {
+        sun: this.graphics.sun.intensity,
+        fill: this.graphics.fill.intensity,
+        environment: this.graphics.scene.environmentIntensity,
+        exposure: this.graphics.renderer.toneMappingExposure,
+        fog: (this.graphics.scene.fog as T.FogExp2).density,
+      };
+      this.weatherFogColor.copy((this.graphics.scene.fog as T.FogExp2).color);
       this.time = 0;
       this.countdown = 3;
       this.accumulator = 0;
@@ -657,6 +789,7 @@ class Game {
       this.effects.clear();
       this.effects.group.visible = this.save.particles;
       this.replay = new Replay(this.bikes.length);
+      this.replay.dynamicWeather = this.weather.mode !== "Static";
       this.replaying = false;
       this.hudTimer = 1;
       this.show("racing");
@@ -679,6 +812,8 @@ class Game {
       );
     } finally {
       this.buildBusy = false;
+      this.ui.root.inert = false;
+      this.ui.root.removeAttribute("aria-busy");
     }
   }
   recover(index: number, manual = false) {
@@ -720,6 +855,14 @@ class Game {
     }
     this.countdown -= dt;
     this.time += dt;
+    this.weather.step(
+      dt,
+      this.bikes.map((b, i) => ({
+        t: this.entries[i].t,
+        offset: this.track.nearest(b.x, b.z).distance,
+      })),
+      this.track.info.width,
+    );
     const progress = this.entries.map((e) => e.tracker.progress(e.t));
     for (let i = 0; i < this.bikes.length; i++) {
       const b = this.bikes[i],
@@ -735,6 +878,11 @@ class Game {
               progress[i],
               this.routeEvents,
             );
+      b.surfaceWetness = this.weather.wetness(
+        road.t,
+        road.distance,
+        this.track.info.width,
+      );
       b.step(
         dt,
         controls,
@@ -761,6 +909,7 @@ class Game {
       b.y =
         this.collision.ground?.height(b.x, b.z) ?? this.track.groundAt(road);
       entry.t = road.t;
+      const previousCheckpoint = entry.tracker.next;
       const previousBest = entry.tracker.best,
         completedLaps = entry.tracker.completed,
         rejectedLaps = entry.tracker.rejectedLaps;
@@ -770,6 +919,12 @@ class Game {
         this.track.info.width,
         this.time,
       );
+      if (
+        i === 0 &&
+        entry.tracker.next !== previousCheckpoint &&
+        entry.tracker.validLap
+      )
+        this.audio.cue("checkpoint");
       if (i === 0 && entry.tracker.rejectedLaps > rejectedLaps) {
         this.ui.toast(
           `LAP REJECTED · ${entry.tracker.lastRejection}. New lap started.`,
@@ -795,7 +950,19 @@ class Game {
         if (Math.hypot(b.x - this.bikes[0].x, b.z - this.bikes[0].z) < 65)
           this.effects.observe(b);
       }
-    this.replay.record(dt, this.bikes);
+    this.replay.record(
+      dt,
+      this.bikes,
+      {
+        rain: this.weather.rain,
+        mean:
+          this.weather.mode === "Static"
+            ? Number(this.save.wetRoad)
+            : this.weather.mean,
+        daylight: this.weather.daylight,
+      },
+      this.weather.water,
+    );
     if (this.entries[0].tracker.finished) this.finishRace();
   }
   finishRace() {
@@ -822,8 +989,22 @@ class Game {
     });
     if (this.championship)
       rows.sort((a, b) => (b.points || 0) - (a.points || 0));
+    let careerReward = "";
+    if (this.mode === "Career" && this.activeCareerEvent) {
+      const reward = completeCareer(this.save.career, this.activeCareerEvent, {
+        finished: this.entries[0].tracker.finished,
+        valid:
+          Number.isFinite(this.entries[0].tracker.best) &&
+          this.entries[0].tracker.rejectedLaps === 0,
+        position,
+      });
+      this.save.career = reward.state;
+      careerReward = reward.message;
+      this.saveProfile();
+    }
     this.lastResult = {
       position,
+      careerReward,
       best: this.entries[0].tracker.best,
       time: this.time,
       rows,
@@ -882,7 +1063,7 @@ class Game {
             replayDt,
             b,
             Math.abs(road.distance) > this.track.info.width / 2,
-            this.save.wetRoad,
+            this.graphics.options.wetRoad,
           );
         }
         this.graphics.cameraMode = this.replayCamera === "Rider" ? 2 : 0;
@@ -892,6 +1073,10 @@ class Game {
           this.replayCamera === "Orbit",
           this.models[this.replayFocus].viewPose,
         );
+        if (this.replayClock.time >= this.replayHighlightEnd) {
+          this.replayClock.paused = true;
+          this.replayHighlightEnd = Infinity;
+        }
         this.ui.replayHUD(
           this.replayClock,
           this.replay,
@@ -930,7 +1115,7 @@ class Game {
             dt,
             this.bikes[0],
             Math.abs(road.distance) > this.track.info.width / 2,
-            this.save.wetRoad,
+            this.graphics.options.wetRoad,
           );
         this.hudTimer += dt;
         if (this.hudTimer > 0.06 && this.running) {
@@ -979,6 +1164,58 @@ class Game {
           dt,
         );
       }
+      const conditions = this.replaying
+        ? this.replay.playbackConditions
+        : this.weather;
+      if (this.environment?.visible) {
+        const wet = this.replaying
+          ? conditions.mean > 0.06
+          : this.weather.mode === "Static"
+            ? this.save.wetRoad
+            : this.weather.mean > 0.06;
+        this.environment.userData.setWater?.(
+          (
+            this.replaying
+              ? this.replay.dynamicWeather
+              : this.weather.mode !== "Static"
+          )
+            ? this.replaying
+              ? this.replay.playbackWater
+              : this.weather.water
+            : null,
+        );
+        this.environment.userData.setWet?.(wet);
+        this.graphics.options.wetRoad = wet;
+        const light = conditions.daylight;
+        this.graphics.sun.intensity = this.weatherBaseline.sun * light;
+        this.graphics.fill.intensity =
+          this.weatherBaseline.fill * (0.4 + 0.6 * light);
+        (
+          this.graphics.sky.material as T.ShaderMaterial
+        ).uniforms.illumination.value = light;
+        (this.graphics.scene.fog as T.FogExp2).color
+          .copy(this.weatherFogColor)
+          .multiplyScalar(0.35 + 0.65 * light);
+        this.graphics.headlamp.visible =
+          (this.graphics.night || light < 0.6) &&
+          this.graphics.racing &&
+          this.bikes[this.replaying ? this.replayFocus : 0].build.lights;
+        this.graphics.scene.environmentIntensity =
+          this.weatherBaseline.environment * (0.45 + 0.55 * light);
+        this.graphics.renderer.toneMappingExposure =
+          this.weatherBaseline.exposure * (0.65 + 0.35 * light);
+        (this.graphics.scene.fog as T.FogExp2).density =
+          this.weatherBaseline.fog * (1 + conditions.rain * 1.7);
+        this.rainFX.update(
+          this.replaying ? this.replayClock.time : this.time,
+          conditions.rain,
+          this.graphics.camera,
+        );
+        this.rainFX.group.visible &&= this.save.particles;
+      } else this.rainFX.group.visible = false;
+      this.audioDirection
+        .set(0, 0, -1)
+        .applyQuaternion(this.graphics.camera.quaternion);
       const audioBike = this.bikes[this.replaying ? this.replayFocus : 0];
       this.audio.update(
         audioBike || null,
@@ -993,11 +1230,17 @@ class Game {
             ? Math.abs(this.track.nearest(audioBike.x, audioBike.z).distance) >
               this.track.info.width / 2
             : false,
-          wet: this.save.wetRoad,
+          wet: this.graphics.options.wetRoad,
           brake: this.replaying
             ? this.bikes[this.replayFocus].brakeInput
             : this.control.brake,
           opponents: this.bikes,
+          manual: this.save.manual,
+          camera: {
+            x: this.graphics.camera.position.x,
+            z: this.graphics.camera.position.z,
+            heading: Math.atan2(this.audioDirection.x, this.audioDirection.z),
+          },
         },
       );
       this.updateWorldStream();
@@ -1006,6 +1249,12 @@ class Game {
       this.environment?.userData.updateEvents?.(
         this.replaying ? this.replayClock.time : this.time,
       );
+      const assetLabel =
+        this.ui.root.querySelector<HTMLElement>(".asset-status");
+      if (assetLabel && assetLabel.textContent !== assetStatus.label) {
+        assetLabel.textContent = assetStatus.label;
+        assetLabel.classList.toggle("loading-detail", assetStatus.pending > 0);
+      }
       this.graphics.draw(rawDt);
     } catch (error) {
       console.error("Frame failed", error);
@@ -1083,7 +1332,7 @@ async function boot() {
     const loading = document.getElementById("loading");
     if (loading)
       loading.innerHTML =
-        '<section class="fatal"><h2>Let’s get you on track.</h2><p>RACE could not initialize. Check your connection and use a current browser with WebGL 2, WebAssembly, and hardware acceleration enabled.</p><button class="primary" onclick="location.reload()">TRY AGAIN ↗</button></section>';
+        '<section class="fatal"><h2>Let’s get you on track.</h2><p>VΛLΞZ∅R GT could not initialize. Check your connection and use a current browser with WebGL 2, WebAssembly, and hardware acceleration enabled.</p><button class="primary" onclick="location.reload()">TRY AGAIN ↗</button></section>';
   }
 }
 void boot();

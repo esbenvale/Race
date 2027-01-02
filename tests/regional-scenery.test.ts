@@ -82,11 +82,13 @@ describe("regional scenery", () => {
       }
     }
   });
-  it("has seven distinct daylight rigs and no accidental city override", () => {
+  it("has eleven distinct daylight rigs and no accidental city override", () => {
     expect(Object.keys(ROUTE_LOOKS).sort()).toEqual(
       Object.keys(SCENIC_KITS).sort(),
     );
-    expect(new Set(Object.values(ROUTE_LOOKS).map((l) => l.name)).size).toBe(7);
+    expect(new Set(Object.values(ROUTE_LOOKS).map((l) => l.name)).size).toBe(
+      11,
+    );
     for (const look of Object.values(ROUTE_LOOKS)) {
       expect(look.exposure).toBeGreaterThan(0.7);
       expect(look.exposure).toBeLessThan(1.1);

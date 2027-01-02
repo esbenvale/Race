@@ -58,6 +58,7 @@ export class Motorcycle {
   exhaustTemperature = 25;
   frameDeflection = 0;
   availableGrip = 1;
+  surfaceWetness = 0;
   tcIntervention = 0;
   absIntervention = 0;
   damage = 0;
@@ -227,7 +228,15 @@ export class Motorcycle {
       else if (this.rpm < s.redline * 0.38 && this.gear > 1) this.shift(-1);
     }
     const offroad = Math.abs(road.distance) > roadWidth / 2;
-    const surface = offroad ? 0.48 : 1;
+    const wetGrip =
+      1 -
+      this.surfaceWetness *
+        (this.build.tire === "Slick"
+          ? 0.48
+          : this.build.tire === "Road"
+            ? 0.2
+            : 0.32);
+    const surface = (offroad ? 0.48 : 1) * wetGrip;
     const frontMu = patchGrip(
         s.grip * surface,
         this.frontLoad || s.mass * g * 0.49,

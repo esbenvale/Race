@@ -1,22 +1,24 @@
-# RACE — Find your limit.
+# VΛLΞZ∅R GT
 
-A playable single-player WebGL motorcycle racing game, built in the repository root with **Three.js, TypeScript, Rapier 3D, and Vite**. Includes original procedural motorcycles and skeletal riders with licensed imported head/caliper components, eight fictional circuits, a working 3D garage, local photographic PBR assets, HDR lighting, and synthesized audio. No paid assets, player accounts, API keys, or runtime third-party asset services are required.
+**Presented by Vale Corporations**
 
-**[Play RACE in your browser](https://esbenvale.github.io/Race/)** · Keyboard, gamepad, and landscape touch controls
+A playable single-player WebGL motorcycle racing game, built in the repository root with **Three.js, TypeScript, Rapier 3D, and Vite**. Includes original procedural motorcycles and skeletal riders with licensed imported head/caliper components, twelve fictional circuits, a working 3D garage, local photographic PBR assets, HDR lighting, and synthesized audio. No paid assets, player accounts, API keys, or runtime third-party asset services are required.
 
-The package version is **1.9.0 — Setup & Grip**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
+**[Play VΛLΞZ∅R GT in your browser](https://esbenvale.github.io/Race/)** · Keyboard, gamepad, and landscape touch controls
+
+The package version is **2.0.0 — VΛLΞZ∅R GT**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
 
 ## At a glance
 
 | Area        | Included                                                                                                                                 |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Racing      | Quick Race, Championship, Time Trial, Practice and Free Ride; AI rivals, validated laps, results and session replays                     |
+| Racing      | Career, Quick Race, Championship, Time Trial, Practice and Free Ride; AI rivals, validated laps, results and session replays                     |
 | Motorcycles | Superbike, Supersport and Naked with distinct geometry, specifications, cockpits and compatible parts                                    |
 | Rider       | IK-driven riding posture, deforming leather garments, grip-wrapped gloves, detailed boots and full-face helmets                          |
 | Garage      | Actual mesh/material customization, measurable performance upgrades, twelve named saved builds and local personal bests                  |
 | Rendering   | Photographic asphalt/grass/gravel/sand/leather maps, HDR sky lighting, clearcoat, wet-road SSR, spray, depth-aware fog and color grading |
 | Platforms   | Same PC/mobile models; keyboard, gamepad and independent multi-touch controls; optional manual gears                                     |
-| World       | Eight closed routes, including 6.2–8.9 km endurance roads; bounded near-player generation and resource cleanup                           |
+| World       | Twelve closed routes, including 6.2–8.9 km endurance roads; bounded near-player generation and resource cleanup                           |
 
 **Jump to:** [Latest model improvements](#latest-rider-and-motorcycle-improvements) · [Rendering](#rendering-and-speed-feedback) · [Run locally](#run) · [Controls and modes](#play) · [Garage](#garage-and-customization) · [Verification](#verification)
 
@@ -24,11 +26,22 @@ The package version is **1.9.0 — Setup & Grip**. The in-game badge also shows 
 
 The **Credits** navigation tab acknowledges contributors, including **Vaelric — Game Testing and Suggestions**. Add future contributors to `src/ui/Credits.ts`; the screen renders the list automatically. Third-party asset and license acknowledgements remain linked separately. `npm run test:credits` verifies navigation and responsive layouts.
 
-## Required roadmap and current increment
+## This combined single-player update
 
-All features in the user-provided *RACE Improvement Roadmap: Competing with Dominant Racing Games* are tracked in [ROADMAP.md](ROADMAP.md), with acceptance criteria and explicit gaps. **The complete roadmap is not implemented.** In particular, the Rapier multi-body solver, career/economy, dynamic weather/wet lines/daylight, track/bike expansion, complete animation/presentation/audio pass, clip sharing, control remapping and physical Android profiling remain required.
+The active requirements and honest remaining gaps are tracked in [ROADMAP.md](ROADMAP.md). This PR combines the setup/grip foundation with the new branding, app UI, local career, conditions, controls and content. **No multiplayer, sharing, clip export/import, accounts, online leaderboards or social teams.** Crowds/pit crews are excluded; local computer-controlled rivals remain.
 
-### Setup & Grip — v1.9.0 (first increment)
+- **App-style UI:** exact new name and attribution, empty blue-hour pit-lane background, raised rounded buttons with delegated press depth/release spring, keyboard focus, spring-off and reduced-motion support. Desktop, portrait and landscape layouts; independent multi-touch riding pedals are retained.
+- **Private career:** six connected chapters, Naked starter, 2,000 CR, once-only finish rewards, improved podium stars, 3/8-star class licenses and purchased engine/ECU/exhaust/brake stages. Career stages cannot be bypassed with free garage sliders. Quick Race/garage stay unrestricted. Everything persists on this device; storage failure remains visible.
+- **Conditions:** Static (legacy visual wet toggle), Dry, Rain and Changeable. Fixed-step water accumulates in 512 route bins × three lateral strips; traffic displaces it. The same water data drives tire-dependent grip and asphalt roughness/darkness. Rain streaks, spray, fog visibility, daylight lighting and surface audio follow conditions. Time Trial is fixed dry. Replays retain sampled weather/light/water rather than advancing the live weather simulation on seek. These are deliberately simplified water/tire effects, not calibrated meteorology/hydrodynamics.
+- **Twelve layouts:** Cedar Reservoir, Basalt Ridge, Solstice Valley and Cypress Estate join the original eight; each has a distinct spline, measured distance, sectors/landmark, lighting and streamed regional scenery. New routes reuse regional art kits with original layouts; automated AI laps are not human visual-quality acceptance.
+- **Five machine configurations:** the original three classes plus two endurance sport variants, with a different nose/tank/tail/twin-projector silhouette, +8 kg / +4% base torque / −6% base power / +6% drag. Naked geometry/specification is unchanged. These are original procedural variants, not five separate imported bikes.
+- **Riding styles:** Classic, Hang-off and Attack change the actual body/inside-knee/elbow IK/tuck pose; pitch shifts upper-body balance. Not motion capture or a complete wheelie skill mechanic.
+- **Replay/audio:** key-moment markers play bounded 0.25× highlight windows; actual-camera relative rival stereo/distance, manual tach warning with hysteresis and checkpoint cues. Existing synthesized class/wind/surface/shift audio remains; no studio-quality claim.
+- **Controls/loading/effects:** persisted unique keyboard/controller remapping, conflict/reset UX and safety shortcuts; real optional-asset request counts/fallback status; independent bloom/AO toggles and subtle procedural brightness-gated lens glare/dirt. Low disables lens treatment; High-only AO yields to SSR.
+
+**The entire PDF is not complete.** The principal remaining implementation is force-driven Rapier multibody frame/front/rear-wheel dynamics; current chassis collision pose synchronization is not that solver. Full simulation/animation/audio/visual parity is not claimed, and real Android thermal/frame-time/memory profiling remains unavailable. These gaps are not waived or represented as finished.
+
+### Included setup/grip foundation
 
 - **17 saved setup fields**: independent front/rear preload, front/rear compression and rebound damping, front/rear cold pressures, all six gear ratios, TC, ABS and a simplified frame-compliance setting. Balanced/Compliant/Firm presets change setup only; existing parts/colors/build slots survive migration. Gear ranges remain descending and invalid/nonfinite values are rejected or clamped.
 - **Steady-state combined brush contact model**: combined longitudinal/lateral shear saturates within each patch's `mu × Fz`; camber thrust and sublinear load sensitivity are explicit. Pressure error, tire wear, abrupt suspension travel and bottoming reduce grip. Slip values are inferred from requested force equilibrium, **not independent wheel-slip dynamics**. This is not a measured Pacejka fit or the required multi-body replacement.
@@ -63,7 +76,7 @@ The city pass now has a location-specific counterpart on every other route:
 | Red Mesa Run | Irregular layered rock masses, ribbed cacti and occasional service canopies | Warm canyon evening |
 | Fjordline Tourist | Timber lodges, red trim, balconies, viewing decks and trail shelters | Cool Nordic daylight |
 
-Each daylight profile sets sun/fill colors and intensities, direction, exposure, environment strength, fog and mist. The existing pure-sky HDR is shared; these are art-directed lighting rigs, **not seven newly captured HDRIs**. The city keeps its separate night rig. Rider improvements from 1.6.0 apply everywhere.
+Each daylight profile sets sun/fill colors and intensities, direction, exposure, environment strength, fog and mist. The existing pure-sky HDR is shared; these are art-directed lighting rigs, **not eleven newly captured HDRIs**. The city keeps its separate night rig. Rider improvements from 1.6.0 apply everywhere.
 
 Regional kits are instanced inside local factories, use the same geometry on PC/mobile, reject road-overlapping or excessively sloped footprints, and keep the existing **160-chunk** residency cap. Six additional pinned CC0 photographic Rock004/Wood001 maps provide world-scaled stone/timber detail. Buildings and cacti remain original procedural meshes, not scanned assets. Existing imported nature models are retained.
 
@@ -118,7 +131,7 @@ Mountain rails/curbs now span their real banked road-edge endpoints instead of s
 - **Real HDRI:** Blouberg Sunrise 2 radiance HDR drives daylight sky and PMREM image-based lighting. The rendered horizon blends into scene fog so photographed foreground buildings do not float behind the mountains. Night retains its dark sky with dimmed HDR illumination. The procedural sky remains a network-failure fallback.
 - **Grounding / finish:** soft PCF shadow filtering and the existing contact-shadow layer, physical clear-coat paint with distinct matte/gloss/metallic/pearl finishes, and a wet dielectric coat on asphalt.
 - **Wet road reflections:** Three.js screen-space ray-marched reflections are restricted to resident road surfaces. Rays use the current speed-FOV projection every frame. Screen-space hits can reflect the visible bike and scene; off-screen/occluded objects cannot be reflected by SSR and use environment lighting instead. Wet surface and SSR toggles are independent.
-- **Spray / atmosphere / grade:** bounded particles from front/rear tire contact points when the road is wet; depth-aware ray-marched height fog (available in Auto/High rather than High only); selectable Natural/Cinema/Neutral linear-light color grading before the output transform. Wet surface/spray are visual effects, not calibrated wet-tire or rainfall physics.
+- **Spray / atmosphere / grade:** bounded particles from front/rear tire contact points when the road is wet; depth-aware ray-marched height fog (available in Auto/High rather than High only); selectable Natural/Cinema/Neutral linear-light color grading before the output transform. Static wet surface/spray remain visual-only; Rain/Changeable now add simplified grip and visibility effects. Neither is calibrated wet-tire or rainfall physics.
 
 **Asset provenance:** terrain and roadside shoulders use matching photographic PBR sets at consistent world scale. [`public/assets/TEXTURES.json`](public/assets/TEXTURES.json) records pinned sources, CC0 licenses, file sizes and verified SHA-256 hashes for **15 asphalt/ground/leather maps**. Bark, rock and HDR credits are documented separately in [`CREDITS.md`](public/assets/CREDITS.md). Color maps use sRGB; normal/roughness maps are linear data. Nearby trees and boulders now use imported geometry with a separate [manifest](public/assets/models/nature/MANIFEST.json); motorcycles/riders remain primarily procedural, with the imported head/caliper components described above. See the license/provenance distinctions in the credits.
 
@@ -155,6 +168,7 @@ npm run preview     # Serve the production build on port 4173
 npm test            # Headless simulation, collision, AI and race tests
 npm run test:e2e    # Browser tests, with the dev server already running
 npm run test:production # Production smoke + touch-release check; both servers running
+npm run test:valezor # App UI, local career/conditions/remapping/variants
 npm run test:pages  # Built dist/ at /Race/, no Vite server; run build first
 npm run test:graphics # Self-contained High/Low rendering browser checks
 npm run test:visuals  # Models, leather PBR, cockpit, mobile parity and wet SSR
@@ -279,7 +293,7 @@ src/
 
 The intended differentiator is **readable motorcycle roadcraft plus a useful review loop**: build a bike, read named sectors and marked closures, race rivals with different passing patience, then inspect inputs in Line Lab. This is a product direction, not a claim of parity with a commercial AAA racing game.
 
-This is a complete local race loop and garage, but **not a photorealistic commercial racing simulator**. Geometry is original procedural art. Motorcycle dynamics are deliberately tractable approximations, not an experimentally calibrated tire/chassis model. Rider animation is procedural rather than a production character pipeline. There is no multiplayer, damage deformation, full ragdoll, physically calibrated wet-weather simulation, multiple-scattering volumetric light transport, per-object velocity-buffer motion blur, compressed KTX asset pipeline, sampled audio library, or persistent ghost racing. Local attributed photographic PBR textures and a 1K HDR are included; number/label/contact and micro-surface textures are generated at runtime. Environmental sound is represented by synthesized wind; there is no geographically recorded ambience. No online service or separate project is referenced or modified.
+This is a complete local race loop and garage, but **not a photorealistic commercial racing simulator**. Geometry is original procedural art. Motorcycle dynamics are deliberately tractable approximations, not an experimentally calibrated tire/chassis model. Rider animation is procedural rather than a production character pipeline. There is no multiplayer or sharing, full structural damage simulation, full Rapier ragdoll, physically calibrated wet-weather simulation, multiple-scattering volumetric light transport, per-object velocity-buffer motion blur, compressed KTX asset pipeline, sampled audio library, or persistent ghost racing. Local attributed photographic PBR textures and a 1K HDR are included; number/label/contact and micro-surface textures are generated at runtime. Environmental sound is represented by synthesized wind; there is no geographically recorded ambience. No online service or separate project is referenced or modified.
 
 ## Verification
 
