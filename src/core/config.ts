@@ -461,7 +461,7 @@ export function loadSave(): SavedData {
         ),
       ) as Record<string, number>;
       fresh.volume = clamp(Number(s.volume) || 0, 0, 1);
-      fresh.quality = ["Auto", "High", "Low"].includes(s.quality)
+      fresh.quality = ["Auto", "High", "Low", "Performance"].includes(s.quality)
         ? s.quality
         : "Auto";
       fresh.manual = !!s.manual;

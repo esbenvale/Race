@@ -1,3 +1,4 @@
+import { batchStaticHardware } from "./StaticBatch";
 import { CrashDamage } from "./CrashDamage";
 import { importedHead, importedCalipers } from "./ImportedDetails";
 import {
@@ -773,6 +774,18 @@ export class Rider {
   }
 }
 export class BikeModel {
+  private retiredGeometry: T.BufferGeometry[] = [];
+  private batched = false;
+  optimizeStaticHardware() {
+    if (this.batched) return;
+    this.batched = true;
+    const result = batchStaticHardware(this.root);
+    this.retiredGeometry = result.retired;
+    this.root.userData.hardwareBatch = {
+      removed: result.removed,
+      batches: result.batches,
+    };
+  }
   root = new T.Group();
   leanGroup = new T.Group();
   front = new T.Group();
@@ -1889,6 +1902,8 @@ export class BikeModel {
       }
     };
     this.root.traverse(collect);
+    this.retiredGeometry.forEach((g) => geos.add(g));
+    this.retiredGeometry = [];
     if (!this.rider.group.parent) this.rider.group.traverse(collect);
     this.rider.skeleton.dispose();
     geos.forEach((g) => g.dispose());

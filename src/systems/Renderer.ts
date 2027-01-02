@@ -1,3 +1,4 @@
+import { PerformanceBudget, type QualityMode } from "./PerformanceBudget";
 import * as T from "three";
 import { ROUTE_LOOKS, type RouteLook } from "../world/RouteLook";
 import { cityEnvironment } from "./CityEnvironment";
@@ -71,6 +72,11 @@ export class Graphics {
   sky: T.Mesh;
   env: T.Texture;
   quality = "Auto";
+  budget!: PerformanceBudget;
+  private needsRender = true;
+  invalidate() {
+    this.needsRender = true;
+  }
   pixelRatio = 1;
   fps = 60;
   cameraMode = 0;
@@ -88,11 +94,18 @@ export class Graphics {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new T.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: false,
       powerPreference: "high-performance",
     });
     configureNatureModels(this.renderer);
     this.postSupported = this.renderer.extensions.has("EXT_color_buffer_float");
+    this.budget = new PerformanceBudget("Auto", {
+      coarse: matchMedia("(pointer:coarse)").matches,
+      cores: navigator.hardwareConcurrency,
+      memory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+      floatTargets: this.postSupported,
+    });
+    this.low = this.budget.low;
     this.renderer.setClearColor(0x17211c);
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -178,13 +191,7 @@ export class Graphics {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.depthCapture = new DepthCapturePass();
     this.composer.addPass(this.depthCapture);
-    this.ao = new SSAOPass(
-      this.scene,
-      this.camera,
-      innerWidth / 2,
-      innerHeight / 2,
-      12,
-    );
+    this.ao = new SSAOPass(this.scene, this.camera, 1, 1, 12);
     this.ao.kernelRadius = 0.34;
     this.ao.minDistance = 0.001;
     this.ao.maxDistance = 0.12;
@@ -194,8 +201,8 @@ export class Graphics {
       renderer: this.renderer,
       scene: this.scene,
       camera: this.camera,
-      width: 512,
-      height: 320,
+      width: 1,
+      height: 1,
       selects: [],
       groundReflector: null,
     });
@@ -244,16 +251,21 @@ export class Graphics {
     window.addEventListener("resize", () => this.resize());
   }
   setQuality(q: string) {
-    this.quality = q;
-    this.low =
-      !this.postSupported ||
-      q === "Low" ||
-      (q === "Auto" &&
-        (matchMedia("(pointer:coarse)").matches || this.fps < 35));
+    this.quality = ["Auto", "High", "Low", "Performance"].includes(q)
+      ? q
+      : "Auto";
+    this.budget.reset(this.quality as QualityMode);
+    this.applyBudget();
+  }
+  private applyBudget() {
+    this.low = this.budget.low;
     this.renderer.shadowMap.enabled = !this.low && this.options.shadows;
-    this.pixelRatio = Math.min(devicePixelRatio, this.low ? 1 : 1.6);
-    this.ao.enabled = q === "High";
-    const shadowSize = q === "High" ? 2048 : 1024;
+    this.pixelRatio = this.budget.ratio(
+      innerWidth,
+      innerHeight,
+      devicePixelRatio,
+    );
+    const shadowSize = this.quality === "High" ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== shadowSize) {
       this.sun.shadow.mapSize.set(shadowSize, shadowSize);
       this.sun.shadow.map?.dispose();
@@ -307,11 +319,18 @@ export class Graphics {
       h = innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.pixelRatio = this.budget.ratio(w, h, devicePixelRatio);
+    this.needsRender = true;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h);
-    this.composer.setPixelRatio(this.pixelRatio);
-    this.composer.setSize(w, h);
-    this.ao?.setSize(Math.floor(w / 2), Math.floor(h / 2));
+    // Low does not run these passes: do not reserve full-screen HDR, depth,
+    // SSR, AO, bokeh and bloom targets for a renderer that bypasses them.
+    this.composer.setPixelRatio(this.low ? 1 : this.pixelRatio);
+    this.composer.setSize(this.low ? 1 : w, this.low ? 1 : h);
+    this.ao?.setSize(
+      this.low ? 1 : Math.max(1, Math.floor((w * this.pixelRatio) / 2)),
+      this.low ? 1 : Math.max(1, Math.floor((h * this.pixelRatio) / 2)),
+    );
     this.fxaa.uniforms.resolution.value.set(
       1 / (w * this.pixelRatio),
       1 / (h * this.pixelRatio),
@@ -590,7 +609,10 @@ export class Graphics {
       b.z + Math.cos(b.heading) * 24,
     );
   }
-  draw(dt: number) {
+  draw(dt: number, renderScene = true) {
+    if (document.hidden || (!renderScene && !this.needsRender)) return;
+    this.needsRender = false;
+    if (renderScene && this.budget.observe(dt)) this.applyBudget();
     this.ssr.enabled =
       this.racing &&
       !this.low &&
@@ -660,8 +682,6 @@ export class Graphics {
       this.fps = this.fpsFrames / this.fpsWindow;
       this.fpsFrames = 0;
       this.fpsWindow = 0;
-      if (this.quality === "Auto" && this.fps < 28 && !this.low)
-        this.setQuality("Auto");
     }
     if (this.low) this.renderer.render(this.scene, this.camera);
     else this.composer.render(dt);

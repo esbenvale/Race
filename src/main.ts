@@ -161,10 +161,12 @@ class Game {
         ? { ...DEFAULT_BUILD, bike: this.save.current.bike }
         : this.save.current,
     );
+    this.preview.optimizeStaticHardware();
     this.graphics.scene.add(this.preview.root);
     this.preview.root.visible = !this.environment?.visible;
   }
   show(screen: Screen) {
+    this.graphics.invalidate();
     const garage =
       [
         "home",
@@ -178,7 +180,10 @@ class Game {
     this.garage.visible = garage;
     this.preview.root.visible = garage;
     this.graphics.camera.up.set(0, 1, 0);
-    if (garage) this.graphics.garage();
+    if (garage) {
+      this.graphics.garage();
+      this.graphics.garageCamera(1, screen !== "garage");
+    }
     this.ui.render(screen, this.save, this.trackIndex, this.mode);
     if (screen === "racing") this.input.bindTouch(this.ui.root);
   }
@@ -724,6 +729,7 @@ class Game {
         );
         this.bikes.push(bike);
         const model = new BikeModel(build);
+        model.optimizeStaticHardware();
         this.models.push(model);
         this.graphics.scene.add(model.root);
         this.entries.push({
@@ -1154,15 +1160,16 @@ class Game {
       }
       if (!worldActive) {
         this.graphics.garageCamera(dt, this.ui.screen !== "garage");
-        this.preview.rider.pose(
-          Math.sin(now * 0.0003) * 0.025,
-          0,
-          0,
-          0,
-          0,
-          0,
-          dt,
-        );
+        if (this.ui.screen === "garage")
+          this.preview.rider.pose(
+            Math.sin(now * 0.0003) * 0.025,
+            0,
+            0,
+            0,
+            0,
+            0,
+            dt,
+          );
       }
       const conditions = this.replaying
         ? this.replay.playbackConditions
@@ -1245,7 +1252,11 @@ class Game {
       );
       this.updateWorldStream();
       if (audioBike && this.environment?.visible)
-        this.environment.userData.updateLighting?.(audioBike.x, audioBike.z);
+        this.environment.userData.updateLighting?.(
+          audioBike.x,
+          audioBike.z,
+          this.graphics.low ? 2 : 8,
+        );
       this.environment?.userData.updateEvents?.(
         this.replaying ? this.replayClock.time : this.time,
       );
@@ -1255,7 +1266,12 @@ class Game {
         assetLabel.textContent = assetStatus.label;
         assetLabel.classList.toggle("loading-detail", assetStatus.pending > 0);
       }
-      this.graphics.draw(rawDt);
+      this.graphics.draw(
+        rawDt,
+        worldActive
+          ? this.running || this.ui.screen === "results"
+          : this.ui.screen === "garage",
+      );
     } catch (error) {
       console.error("Frame failed", error);
       this.running = false;
