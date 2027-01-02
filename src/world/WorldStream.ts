@@ -98,29 +98,28 @@ export class WorldStream {
           Math.hypot(c.x - aheadX, c.z - aheadZ),
         ) - c.radius,
       );
-    const sorted = this.chunks
-      .map((c) => ({ c, distance: distance(c) }))
-      .sort((a, b) => {
-        const priority = (c: Chunk) =>
-          c.id.startsWith("work-prop:")
-            ? 150
-            : c.id.startsWith("work-warning:")
-              ? 100
-              : c.id.startsWith("road:")
-                ? 120
-                : c.id.startsWith("terrain:")
-                  ? 60
-                  : 0;
-        return a.distance - priority(a.c) - (b.distance - priority(b.c));
-      });
-    // Hysteresis avoids rebuilding at tile boundaries. Hard residency cap also
-    // bounds dense urban scenes and long replay/teleport sessions.
-    const wanted = sorted
-      .filter(
-        ({ c, distance: d }) =>
-          d <= this.loadDistance || (!!c.object && d <= this.unloadDistance),
-      )
+    // Filter before sorting: distant metadata must not allocate a wrapper and
+    // participate in an O(n log n) sort every frame on long routes.
+    const nearby: { c: Chunk; distance: number }[] = [];
+    for (const c of this.chunks) {
+      const d = distance(c);
+      if (d <= this.loadDistance || (c.object && d <= this.unloadDistance))
+        nearby.push({ c, distance: d });
+    }
+    const priority = (c: Chunk) =>
+      c.id.startsWith("work-prop:")
+        ? 150
+        : c.id.startsWith("work-warning:")
+          ? 100
+          : c.id.startsWith("road:")
+            ? 120
+            : c.id.startsWith("terrain:")
+              ? 60
+              : 0;
+    const wanted = nearby
+      .sort((a, b) => a.distance - priority(a.c) - (b.distance - priority(b.c)))
       .slice(0, this.maxResident);
+    // Preserve the same nearest-first priority, hysteresis and residency cap.
     const keep = new Set(wanted.map(({ c }) => c));
     for (const c of this.chunks)
       if (c.object && !keep.has(c)) {

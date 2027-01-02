@@ -1,3 +1,4 @@
+import { NearestIndex } from "./NearestIndex";
 import * as T from "three";
 import { clamp } from "../core/math";
 export interface TrackInfo {
@@ -425,6 +426,7 @@ export interface RoadPoint {
 export class Track {
   curve: T.CatmullRomCurve3;
   samples: RoadPoint[] = [];
+  private nearestIndex: NearestIndex;
   length: number;
   count = 1200;
   constructor(public info: TrackInfo) {
@@ -463,6 +465,7 @@ export class Track {
         distance: 0,
       });
     }
+    this.nearestIndex = new NearestIndex(this.samples);
   }
   at(t: number): RoadPoint {
     return this.samples[
@@ -483,8 +486,8 @@ export class Track {
     };
     if (hint !== undefined) {
       for (let i = hint - 65; i <= hint + 65; i++) scan(i);
-      if (best > 10000) for (let i = 0; i < this.count; i += 3) scan(i);
-    } else for (let i = 0; i < this.count; i += 3) scan(i);
+      if (best > 10000) scan(this.nearestIndex.nearest(x, z));
+    } else scan(this.nearestIndex.nearest(x, z));
     const base = idx;
     for (let i = base - 3; i <= base + 3; i++) scan(i);
     const s = this.samples[idx];

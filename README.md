@@ -6,7 +6,7 @@ A playable single-player WebGL motorcycle racing game, built in the repository r
 
 **[Play VΛLΞZ∅R GT in your browser](https://esbenvale.github.io/Race/)** · Keyboard, gamepad, and landscape touch controls
 
-The package version is **2.0.0 — VΛLΞZ∅R GT**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
+The package version is **2.0.1 — VΛLΞZ∅R GT**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
 
 ## At a glance
 
@@ -22,13 +22,26 @@ The package version is **2.0.0 — VΛLΞZ∅R GT**. The in-game badge also show
 
 **Jump to:** [Latest model improvements](#latest-rider-and-motorcycle-improvements) · [Rendering](#rendering-and-speed-feedback) · [Run locally](#run) · [Controls and modes](#play) · [Garage](#garage-and-customization) · [Verification](#verification)
 
+## Weaker-device optimization — v2.0.1
+
+If a device struggles, choose **Settings → Graphics quality → Performance**. Auto now starts conservatively on touch/low-memory/low-core devices and reacts to sustained slow **wall-clock** frames, not the simulation's clamped time step. Low and Performance can also reduce resolution further under load; High remains a manual quality override.
+
+- Total render-pixel ceilings: Auto desktop 1.4M, Low/Auto weak-device 720k, Performance 360k, minimum adaptive budget 180k. These are ceilings, not forced upscaling; high-DPI screens cannot silently multiply them. Resolution can recover gradually after sustained headroom. The HTML UI remains at native sharpness.
+- Low/Performance bypass post-processing and shrink unused composer/effect targets to 1×1; no native-resolution unused SSR/AO/DOF/bloom buffers. Hardware MSAA is disabled; the post-processing path retains FXAA. Low trades edge sharpness for performance.
+- Opaque rigid bike hardware is batched only within the same animated parent. Named/custom-shader/damage parts, rider skinning, glass, steering, suspension and wheels stay independent. Bike/track geometry, simulation, AI and touch controls are unchanged. Low uses two nearby city lights instead of eight, retaining all visible fixtures and emissive materials.
+- Exact nearest-road searches use a shared spatial index instead of full-route scans. Streaming filters out distant metadata before sorting, preserving its existing priorities, geometry and residency rules. Static menus/pause do not continuously redraw the 3D canvas; garage/racing stay live.
+
+**Measured workload, not a device-FPS claim:** the same 1920×1080 Low city scene went from **894 to 720 draw calls**, and from **2,073,600 to 719,316 render pixels** (about 19% fewer calls / 65% fewer pixels), with **475,278 triangles in both captures**. Its unused composer went from 1920×1080 to 1×1. Performance uses at most 360,000 pixels. Actual FPS still depends on hardware, drivers, browser and thermals; the originally reported 2–5 FPS device has not been profiled.
+
+`npm run test:performance` checks actual saved-preset UI/reload, Low buffer budgets, hardware batches, active fixed-step execution, synthetic 4-FPS fallback, High restoration, idle redraw suppression, WebGL errors and a 3×-DPR touch viewport. Writes ignored reports/captures under `.artifacts/`. Synthetic slow-frame input and emulated touch are not physical Android profiling. Unit tests additionally compare accelerated nearest-road results against the old algorithm on every route.
+
 ## Credits
 
 The **Credits** navigation tab acknowledges contributors, including **Vaelric — Game Testing and Suggestions**. Add future contributors to `src/ui/Credits.ts`; the screen renders the list automatically. Third-party asset and license acknowledgements remain linked separately. `npm run test:credits` verifies navigation and responsive layouts.
 
 ## This combined single-player update
 
-The active requirements and honest remaining gaps are tracked in [ROADMAP.md](ROADMAP.md). This PR combines the setup/grip foundation with the new branding, app UI, local career, conditions, controls and content. **No multiplayer, sharing, clip export/import, accounts, online leaderboards or social teams.** Crowds/pit crews are excluded; local computer-controlled rivals remain.
+The active requirements and honest remaining gaps are tracked in [ROADMAP.md](ROADMAP.md). The v2.0.0 update combines the setup/grip foundation with the new branding, app UI, local career, conditions, controls and content. **No multiplayer, sharing, clip export/import, accounts, online leaderboards or social teams.** Crowds/pit crews are excluded; local computer-controlled rivals remain.
 
 - **App-style UI:** exact new name and attribution, empty blue-hour pit-lane background, raised rounded buttons with delegated press depth/release spring, keyboard focus, spring-off and reduced-motion support. Desktop, portrait and landscape layouts; independent multi-touch riding pedals are retained.
 - **Private career:** six connected chapters, Naked starter, 2,000 CR, once-only finish rewards, improved podium stars, 3/8-star class licenses and purchased engine/ECU/exhaust/brake stages. Career stages cannot be bypassed with free garage sliders. Quick Race/garage stay unrestricted. Everything persists on this device; storage failure remains visible.

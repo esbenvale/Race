@@ -41,14 +41,16 @@ export function cityLightPool(root: T.Group, fixtures: Fixture[]) {
     root.add(l);
     return l;
   });
-  const update = (x: number, z: number) => {
+  const update = (x: number, z: number, budget = CITY_LIGHT_BUDGET) => {
+    budget = Math.max(0, Math.min(CITY_LIGHT_BUDGET, Math.floor(budget)));
     const nearest = fixtures
       .map((f) => ({ f, d: (f.position.x - x) ** 2 + (f.position.z - z) ** 2 }))
       .filter((e) => e.d < 95 ** 2)
       .sort((a, b) => a.d - b.d)
-      .slice(0, CITY_LIGHT_BUDGET);
+      .slice(0, budget);
     lights.forEach((l, i) => {
       const f = nearest[i]?.f;
+      l.visible = i < budget;
       l.intensity = f?.intensity ?? 0;
       if (f) {
         l.position.copy(f.position);
