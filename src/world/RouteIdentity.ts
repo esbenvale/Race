@@ -46,6 +46,26 @@ export const ROUTE_IDENTITIES: Record<
     landmark: "North Beacon",
     kind: "beacon",
   },
+  cedar: {
+    sectors: ["Cedar Gate", "Reservoir Ridge", "Double Apex"],
+    landmark: "Reservoir Watch",
+    kind: "tower",
+  },
+  basalt: {
+    sectors: ["Basalt Climb", "Three Hairpins", "Atlantic Descent"],
+    landmark: "Ridge Beacon",
+    kind: "beacon",
+  },
+  solstice: {
+    sectors: ["Valley Launch", "Red Earth Arch", "Plateau Return"],
+    landmark: "Solstice Arch",
+    kind: "arch",
+  },
+  cypress: {
+    sectors: ["Estate Gate", "Stone Terrace", "Vineyard Esses"],
+    landmark: "Cypress Gate",
+    kind: "arch",
+  },
 };
 export function sectorName(id: string, t: number) {
   const i = Math.min(2, Math.max(0, Math.floor((((t % 1) + 1) % 1) * 3)));

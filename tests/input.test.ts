@@ -98,3 +98,33 @@ describe("keyboard, gamepad and touch regression checks", () => {
     expect(button.classes.has("pressed")).toBe(false);
   });
 });
+
+it("remapped keyboard and controller pedals replace old bindings without changing arrow safety controls", () => {
+  const buttons = Array.from({ length: 16 }, () => ({
+    pressed: false,
+    value: 0,
+  }));
+  const { input } = setup(() => [
+    { connected: true, axes: [0, 0, 0.7], buttons },
+  ]);
+  input.bindings = { ...input.bindings, throttle: "KeyT" };
+  input.padBindings = { ...input.padBindings, throttle: 12, steerAxis: 2 };
+  input.keys.add("KeyW");
+  buttons[7].value = 1;
+  for (let i = 0; i < 60; i++) input.sample(1 / 60);
+  expect(input.sample(1 / 60).throttle).toBe(0);
+  expect(input.steer).toBeGreaterThan(0.5);
+  input.keys.clear();
+  input.keys.add("KeyT");
+  for (let i = 0; i < 60; i++) input.sample(1 / 60);
+  expect(input.sample(1 / 60).throttle).toBeGreaterThan(0.95);
+  input.clear();
+  buttons[12].value = 1;
+  for (let i = 0; i < 60; i++) input.sample(1 / 60);
+  expect(input.sample(1 / 60).throttle).toBeGreaterThan(0.95);
+  input.clear();
+  buttons[12].value = 0;
+  input.keys.add("ArrowDown");
+  for (let i = 0; i < 60; i++) input.sample(1 / 60);
+  expect(input.sample(1 / 60).brake).toBeGreaterThan(0.95);
+});

@@ -1,7 +1,10 @@
+import { DEFAULT_KEYS, DEFAULT_PAD } from "../core/Bindings";
 import { ControlFilter, analogSteering } from "./ControlFilter";
 import type { Controls } from "../physics/Motorcycle";
 export class Input {
   keys = new Set<string>();
+  bindings = { ...DEFAULT_KEYS };
+  padBindings = { ...DEFAULT_PAD };
   touch = { throttle: 0, brake: 0, left: 0, right: 0 };
   steer = 0;
   sensitivity = 1;
@@ -15,7 +18,12 @@ export class Input {
   blocked = false;
   constructor() {
     window.addEventListener("keydown", (e) => {
-      if ((e.target as HTMLElement).matches("input,select,textarea")) return;
+      const target = e.target as HTMLElement;
+      if (
+        target.matches("input,select,textarea") ||
+        (target.closest?.("button") && ["Space", "Enter"].includes(e.code))
+      )
+        return;
       if (
         ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(
           e.code,
@@ -24,11 +32,12 @@ export class Input {
         e.preventDefault();
       if (!this.keys.has(e.code)) {
         if (e.code === "KeyM") this.onAction("mute");
-        if (e.code === "KeyC") this.onAction("camera");
-        if (e.code === "Escape" || e.code === "KeyP") this.onAction("pause");
-        if (e.code === "KeyR") this.onAction("reset");
-        if (e.code === "KeyE") this.shift = 1;
-        if (e.code === "KeyQ") this.shift = -1;
+        if (e.code === this.bindings.camera) this.onAction("camera");
+        if (e.code === "Escape" || e.code === this.bindings.pause)
+          this.onAction("pause");
+        if (e.code === this.bindings.recover) this.onAction("reset");
+        if (e.code === this.bindings.up) this.shift = 1;
+        if (e.code === this.bindings.down) this.shift = -1;
       }
       this.keys.add(e.code);
     });
@@ -78,19 +87,25 @@ export class Input {
   sample(dt: number): Controls {
     let throttle = Math.max(
         this.touch.throttle,
-        this.keys.has("KeyW") || this.keys.has("ArrowUp") ? 1 : 0,
+        this.keys.has(this.bindings.throttle) || this.keys.has("ArrowUp")
+          ? 1
+          : 0,
       ),
       brake = Math.max(
         this.touch.brake,
-        this.keys.has("KeyS") ||
+        this.keys.has(this.bindings.brake) ||
           this.keys.has("ArrowDown") ||
           this.keys.has("Space")
           ? 1
           : 0,
       );
     let steer =
-      (this.keys.has("KeyD") || this.keys.has("ArrowRight") ? 1 : 0) -
-      (this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0) +
+      (this.keys.has(this.bindings.right) || this.keys.has("ArrowRight")
+        ? 1
+        : 0) -
+      (this.keys.has(this.bindings.left) || this.keys.has("ArrowLeft")
+        ? 1
+        : 0) +
       this.touch.right -
       this.touch.left;
     let pads: (Gamepad | null)[] = [];
@@ -102,21 +117,20 @@ export class Input {
     const pad = pads.find((p) => p?.connected);
     this.gamepad = !!pad;
     if (pad) {
-      const axis = pad.axes[0] || 0;
+      const axis = pad.axes[this.padBindings.steerAxis] || 0;
       steer += analogSteering(axis);
       throttle = Math.max(
         throttle,
-        pad.buttons[7]?.value || 0,
-        pad.buttons[0]?.value || 0,
+        pad.buttons[this.padBindings.throttle]?.value || 0,
       );
-      brake = Math.max(brake, pad.buttons[6]?.value || 0);
+      brake = Math.max(brake, pad.buttons[this.padBindings.brake]?.value || 0);
       // Independent rising edges: holding a trigger or another button cannot
       // swallow a camera, pause or gear-shift press.
       for (const [index, action] of [
-        [3, "camera"],
-        [9, "pause"],
-        [5, "up"],
-        [4, "down"],
+        [this.padBindings.camera, "camera"],
+        [this.padBindings.pause, "pause"],
+        [this.padBindings.up, "up"],
+        [this.padBindings.down, "down"],
       ] as const) {
         const pressed = !!pad.buttons[index]?.pressed;
         if (pressed && !this.buttonEdges.has(index)) {
@@ -143,7 +157,7 @@ export class Input {
       brake: filtered.brake,
       steer: this.steer,
       shift,
-      tuck: this.keys.has("ShiftLeft"),
+      tuck: this.keys.has(this.bindings.tuck),
     };
   }
 }

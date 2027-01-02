@@ -1,6 +1,6 @@
 {
   "name": "race-motorcycle",
-  "version": "1.8.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -25,7 +25,9 @@
     "test:regions": "node scripts/regions.mjs",
     "assets:regions": "node scripts/prepare-regional-assets.mjs",
     "test:bikes": "node scripts/bikes.mjs",
-    "assets:bikes": "node scripts/prepare-bike-assets.mjs"
+    "assets:bikes": "node scripts/prepare-bike-assets.mjs",
+    "test:setup": "node scripts/setup-grip.mjs",
+    "test:valezor": "node scripts/valezor.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",

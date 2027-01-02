@@ -28,8 +28,20 @@ export function photoTexture(
   pool.set(key, texture);
   return stream.retain(texture);
 }
-export function asphaltMaterial(stream: WorldStream, city = false) {
+export function asphaltMaterial(
+  stream: WorldStream,
+  city = false,
+  length = 1000,
+  width = 14,
+) {
   const wetness = { value: 1 };
+  const waterBytes = new Uint8Array(512 * 3);
+  const waterTexture = stream.retain(
+    new T.DataTexture(waterBytes, 512, 3, T.RedFormat),
+  );
+  waterTexture.wrapS = T.RepeatWrapping;
+  waterTexture.needsUpdate = true;
+  const localWater = { value: false };
   const roughness = photoTexture("pbr/asphalt-roughness.jpg", stream);
   const mat = stream.retain(
     new T.MeshPhysicalMaterial({
@@ -47,22 +59,26 @@ export function asphaltMaterial(stream: WorldStream, city = false) {
   mat.name = "Photo-based asphalt / wet dielectric coat";
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.roadWetness = wetness;
+    shader.uniforms.roadWater = { value: waterTexture };
+    shader.uniforms.localWater = localWater;
     shader.fragmentShader =
-      "uniform float roadWetness;\n" + shader.fragmentShader;
+      "uniform float roadWetness;uniform sampler2D roadWater;uniform bool localWater;\n" +
+      shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <map_fragment>",
         `#include <map_fragment>
       float roadX=vMapUv.x*3.;
+      float water=localWater?texture2D(roadWater,vec2(fract(vMapUv.y*3./${length.toFixed(4)}),clamp(roadX/${width.toFixed(4)}+.5,0.,1.))).r:roadWetness;
       float laneWear=exp(-pow((abs(roadX)-1.25)/.8,2.));
-      diffuseColor.rgb *= (1.-laneWear*.09) * mix(1.,.51,roadWetness);
+      diffuseColor.rgb *= (1.-laneWear*.09) * mix(1.,.51,water);
     `,
       )
       .replace(
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
       float puddle=smoothstep(-.25,.55,sin(vMapUv.x*4.7+sin(vMapUv.y*.29))*sin(vMapUv.y*.63));
-      roughnessFactor=mix(max(.72,roughnessFactor),mix(.3,${city ? ".14" : ".075"},puddle),roadWetness);
+      roughnessFactor=mix(max(.72,roughnessFactor),mix(.3,${city ? ".14" : ".075"},puddle),water);
     `,
       );
   };
@@ -70,9 +86,21 @@ export function asphaltMaterial(stream: WorldStream, city = false) {
     `photo-asphalt-${city ? "city" : "circuit"}`;
   return {
     material: mat,
+    setWater(data: Float32Array | null) {
+      localWater.value = !!data;
+      if (data) {
+        for (let i = 0; i < waterBytes.length; i++)
+          waterBytes[i] = Math.round(data[i] * 255);
+        waterTexture.needsUpdate = true;
+        if (mat.clearcoat !== 1) {
+          mat.clearcoat = 1;
+          mat.needsUpdate = true;
+        }
+      }
+    },
     setWet(wet: boolean) {
       wetness.value = wet ? 1 : 0;
-      const coat = wet ? 1 : 0;
+      const coat = localWater.value || wet ? 1 : 0;
       if (mat.clearcoat !== coat) {
         mat.clearcoat = coat;
         mat.needsUpdate = true;

@@ -12,6 +12,10 @@ export const SCENIC_KITS: Record<string, string> = {
   blackwood: "Border cottage, dry-stone enclosure and timber stack",
   redmesa: "Canyon strata, ribbed cactus and desert service stop",
   fjordline: "Nordic timber lodge, viewing deck and trail shelter",
+  cedar: "Border cottage, dry-stone enclosure and timber stack",
+  basalt: "Nordic timber lodge, viewing deck and trail shelter",
+  solstice: "Canyon strata, ribbed cactus and desert service stop",
+  cypress: "Tuscan farmhouse, vineyard and pergola",
 };
 
 /** Original regional architecture. Photographic maps are surface treatments,
@@ -23,9 +27,9 @@ export function createScenicRoutes(
 ) {
   const root = new T.Group();
   root.name = "Regional roadside scenery";
-  root.userData.kit = SCENIC_KITS[track.info.id];
+  root.userData.kit = SCENIC_KITS[track.info.scenery ?? track.info.id];
   if (!root.userData.kit) return root;
-  const id = track.info.id;
+  const id = track.info.scenery ?? track.info.id;
   let templates: ReturnType<typeof makeTemplates> | undefined;
   const makeTemplates = () => {
     const cube = stream.retain(new T.BoxGeometry());

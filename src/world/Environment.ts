@@ -116,9 +116,15 @@ export function createTrackEnvironment(track: Track, events?: RouteEvents) {
     group.add(props);
     group.userData.updateEvents = props.userData.update;
   }
-  const roadSurface = asphaltMaterial(stream, night),
+  const roadSurface = asphaltMaterial(
+      stream,
+      night,
+      track.length,
+      track.info.width,
+    ),
     asphalt = roadSurface.material;
   group.userData.setWet = roadSurface.setWet;
+  group.userData.setWater = roadSurface.setWater;
   // Gravel drainage strips between painted edges and barriers.
   const white = material(0xe7e6d8, 0.02, 0.8),
     red = material(0xc85c48, 0.05, 0.6),

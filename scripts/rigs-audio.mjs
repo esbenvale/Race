@@ -63,7 +63,16 @@ try {
     const g = window.__RACE__,
       a = g.audio,
       before = a.activeVoices;
-    for (const cue of ["ui", "go", "impact", "crash", "finish", "tool"])
+    for (const cue of [
+      "ui",
+      "go",
+      "impact",
+      "crash",
+      "finish",
+      "tool",
+      "checkpoint",
+      "tach",
+    ])
       a.cue(cue);
     const data = new Float32Array(window.audioProbe.fftSize);
     window.audioProbe.getFloatTimeDomainData(data);
@@ -143,6 +152,8 @@ try {
     });
     for (const cue of [
       "ignition",
+      "checkpoint",
+      "tach",
       "shift",
       "suspension",
       "impact",

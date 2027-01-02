@@ -91,7 +91,7 @@ try {
   }
   await page.setViewportSize({ width: 960, height: 640 });
   await page.locator('[data-action="select"]').first().click();
-  assert.equal(await page.locator(".track-card").count(), 8);
+  assert.equal(await page.locator(".track-card").count(), 12);
   await page.locator('[data-action="start"]').click();
   await page.locator(".race-top").waitFor();
   // Regression: actual named buttons/keys must move the bike toward that side

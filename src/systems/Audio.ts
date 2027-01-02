@@ -1,3 +1,4 @@
+import { cameraPan, TachWarning, type AudioListenerPose } from "./SpatialAudio";
 import { EngineVoice } from "./EngineVoice";
 import { roadSound, slipMix, SuspensionSoundDetector } from "./AudioDesign";
 import { clamp } from "../core/math";
@@ -22,7 +23,9 @@ export type SoundCue =
   | "lap"
   | "best"
   | "finish"
-  | "suspension";
+  | "suspension"
+  | "checkpoint"
+  | "tach";
 /** Entirely local Web Audio synthesis. Separate riding/FX buses keep menu cues
  * audible when the engine is paused. One bounded master/mute controls EVERYTHING. */
 export class RaceAudio {
@@ -61,6 +64,7 @@ export class RaceAudio {
   private noiseBuffer!: AudioBuffer;
   private opening: Promise<void> | null = null;
   private lastBike: Motorcycle | null = null;
+  private tachWarning = new TachWarning();
   private lastImpact = 0;
   private wasCrashed = false;
   private cueTimes: Partial<Record<SoundCue, number>> = {};
@@ -226,6 +230,8 @@ export class RaceAudio {
       wet?: boolean;
       brake?: number;
       opponents?: Motorcycle[];
+      camera?: AudioListenerPose;
+      manual?: boolean;
     } = {},
   ) {
     if (!this.ctx || !this.riding) return;
@@ -234,6 +240,7 @@ export class RaceAudio {
     this.riding.gain.setTargetAtTime(active ? 0.65 : 0, t, 0.035);
     if (!b || !active) {
       this.lastBike = null;
+      this.tachWarning.reset();
       this.suspensionDetector.reset();
       this.playerEngine.releaseLimiter(t);
       this.opponents.forEach((v) => v.engine.releaseLimiter(t));
@@ -297,6 +304,15 @@ export class RaceAudio {
       0.1,
     );
     this.ambience.gain.setTargetAtTime(0.006, t, 0.3);
+    if (
+      this.tachWarning.update(
+        b.rpm,
+        b.spec.redline,
+        !!options.manual,
+        b.crashed,
+      )
+    )
+      this.cue("tach");
     if (b.gear !== this.lastGear) {
       this.cue("shift");
       this.lastGear = b.gear;
@@ -318,9 +334,13 @@ export class RaceAudio {
       );
       if (hit) this.cue("suspension", hit.strength, hit.variation);
     } else this.suspensionDetector.reset();
+    const listener = options.camera ?? { x: b.x, z: b.z, heading: b.heading };
     const nearest = (options.opponents ?? [])
       .filter((o) => o !== b)
-      .map((o) => ({ bike: o, d: Math.hypot(o.x - b.x, o.z - b.z) }))
+      .map((o) => ({
+        bike: o,
+        d: Math.hypot(o.x - listener.x, o.z - listener.z),
+      }))
       .sort((a, c) => a.d - c.d)
       .slice(0, 2);
     for (const { bike, d } of nearest) {
@@ -352,17 +372,7 @@ export class RaceAudio {
           t,
         );
         voice.filter.frequency.setTargetAtTime(750 + amount * 4500, t, 0.2);
-        voice.pan.pan.setTargetAtTime(
-          clamp(
-            ((o.x - b.x) * Math.cos(b.heading) -
-              (o.z - b.z) * Math.sin(b.heading)) /
-              18,
-            -0.75,
-            0.75,
-          ),
-          t,
-          0.12,
-        );
+        voice.pan.pan.setTargetAtTime(cameraPan(o, listener), t, 0.12);
       } else voice.engine.releaseLimiter(t);
     });
   }
@@ -404,6 +414,12 @@ export class RaceAudio {
       case "shift":
         this.noise(0.035, 0.045, 1000, "bandpass");
         this.tone(125, 0.042, 0.032, "triangle", 75);
+        break;
+      case "checkpoint":
+        this.tone(930, 0.055, 0.025, "sine", 1100);
+        break;
+      case "tach":
+        this.tone(1450, 0.055, 0.032, "triangle", 1600);
         break;
       case "countdown":
         this.tone(650, 0.12, 0.1);

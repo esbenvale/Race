@@ -39,7 +39,7 @@ try {
   fs.mkdirSync(".artifacts", { recursive: true });
   for (const index of process.env.REGION_IDS
     ? process.env.REGION_IDS.split(",").map(Number)
-    : [0, 1, 2, 4, 5, 6, 7]) {
+    : [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11]) {
     const stats = await page.evaluate(async (index) => {
       const g = window.__RACE__;
       g.trackIndex = index;
