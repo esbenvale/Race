@@ -4,7 +4,7 @@ A playable single-player WebGL motorcycle racing game, built in the repository r
 
 **[Play RACE in your browser](https://esbenvale.github.io/Race/)** · Keyboard, gamepad, and landscape touch controls
 
-The package version is **1.8.0 — Racing Mechanics**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
+The package version is **1.9.0 — Setup & Grip**. The in-game badge also shows the build's Git revision; use that revision to distinguish subsequent updates with the same version number. Merging to `main` starts the tested GitHub Pages deployment workflow, rather than updating the live site instantly.
 
 ## At a glance
 
@@ -23,6 +23,20 @@ The package version is **1.8.0 — Racing Mechanics**. The in-game badge also sh
 ## Credits
 
 The **Credits** navigation tab acknowledges contributors, including **Vaelric — Game Testing and Suggestions**. Add future contributors to `src/ui/Credits.ts`; the screen renders the list automatically. Third-party asset and license acknowledgements remain linked separately. `npm run test:credits` verifies navigation and responsive layouts.
+
+## Required roadmap and current increment
+
+All features in the user-provided *RACE Improvement Roadmap: Competing with Dominant Racing Games* are tracked in [ROADMAP.md](ROADMAP.md), with acceptance criteria and explicit gaps. **The complete roadmap is not implemented.** In particular, the Rapier multi-body solver, career/economy, dynamic weather/wet lines/daylight, track/bike expansion, complete animation/presentation/audio pass, clip sharing, control remapping and physical Android profiling remain required.
+
+### Setup & Grip — v1.9.0 (first increment)
+
+- **17 saved setup fields**: independent front/rear preload, front/rear compression and rebound damping, front/rear cold pressures, all six gear ratios, TC, ABS and a simplified frame-compliance setting. Balanced/Compliant/Firm presets change setup only; existing parts/colors/build slots survive migration. Gear ranges remain descending and invalid/nonfinite values are rejected or clamped.
+- **Steady-state combined brush contact model**: combined longitudinal/lateral shear saturates within each patch's `mu × Fz`; camber thrust and sublinear load sensitivity are explicit. Pressure error, tire wear, abrupt suspension travel and bottoming reduce grip. Slip values are inferred from requested force equilibrium, **not independent wheel-slip dynamics**. This is not a measured Pacejka fit or the required multi-body replacement.
+- **Suspension/load feedback**: preload changes sag rather than spring rate; compression/rebound coefficients are separate. Front/rear support loads respond to acceleration/braking and remain bounded. Travel velocity/bottoming feeds the tire coefficient; chassis compliance is a bounded steering/yaw-lag approximation, not a deformable structural model. Rivals plan against their current grip estimate.
+- **Four assist tiers**: Arcade (shallower bank/full electronics), Assisted (full cornering reserve), Sport (partial electronics), Simulation (garage TC/ABS, factory off). They only reduce demand; no tier invents grip or steers onto a racing line. “Simulation” is a difficulty label, not a claim of a full simulator.
+- **Consumables and heat**: front/rear wear accumulates from distance and estimated tire slip work, lowers grip, and independently fades each tire's tread normal detail/changes rubber roughness. Brake temperature follows brake work and airflow cooling; exhaust temperature follows RPM/load with slower cooling. Disc/header materials glow locally when hot. One lumped average brake temperature is used; no tire-pressure gas law, brake fade or mechanical failure is claimed.
+- **Persistence/replay**: setup saves per build. Recovery preserves tire wear and heat; a fresh grid resets them. Session replays record and restore wear, heat, compliance and axle loads, including backwards scrubbing. The live HUD shows tire condition, brake temperature and electronic intervention.
+- `npm run test:setup` covers the real garage/settings UI, reload migration, landscape layout, wear/heat materials and live Game/Rapier braking. Unit tests cover force bounds, camber, pressure/load/wear effects, suspension transient changes, gear response, assists, recovery and replay. Material inspection screenshots explicitly set temperatures; they are not represented as natural heat-up or Android performance evidence.
 
 ## Racing Mechanics — v1.8.0
 
@@ -269,7 +283,7 @@ This is a complete local race loop and garage, but **not a photorealistic commer
 
 ## Verification
 
-**221 automated tests across 21 test files** cover:
+**244 automated tests across 22 test files** cover:
 
 - Engine/gear behavior, deterministic stepping, countersteering, force-driven cornering.
 - Screen-space left/right travel for keyboard, touch and gamepad at three headings, including the original reversed-steering regression.

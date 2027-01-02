@@ -771,6 +771,10 @@ export class BikeModel {
   suspensionRig!: SuspensionRig;
   crashRig = new CrashRig();
   damageRig!: CrashDamage;
+  tireMaterial!: T.MeshStandardMaterial;
+  rearTireMaterial!: T.MeshStandardMaterial;
+  brakeHeatMaterial!: T.MeshStandardMaterial;
+  exhaustHeatMaterial!: T.MeshStandardMaterial;
   groundHeight: (x: number, z: number) => number = () => this.root.position.y;
   riderContact?: (p: T.Vector3, radius: number) => boolean;
   private crashLocal = Array.from({ length: 15 }, () => new T.Vector3());
@@ -887,11 +891,19 @@ export class BikeModel {
     rubber.bumpMap = microSurface("rubber");
     rubber.bumpScale = 0.0003;
     const tireRubber = rubber.clone();
+    this.tireMaterial = tireRubber;
+    this.brakeHeatMaterial = silver.clone();
+    this.brakeHeatMaterial.emissive.setRGB(1, 0.045, 0.002);
+    this.brakeHeatMaterial.emissiveIntensity = 0;
+    this.exhaustHeatMaterial = silver.clone();
+    this.exhaustHeatMaterial.emissive.setRGB(1, 0.035, 0.001);
+    this.exhaustHeatMaterial.emissiveIntensity = 0;
     tireRubber.normalMap =
       build.tire === "Slick"
         ? null
         : tireNormal(build.tire === "Road" ? 26 : 18);
     tireRubber.normalScale.set(0.35, 0.35);
+    this.rearTireMaterial = tireRubber.clone();
     // Forged rim wells, tapered split spokes and floating drilled rotors.
     const wheel = (front: boolean) => {
       const assembly = new T.Group();
@@ -905,7 +917,7 @@ export class BikeModel {
               ? 0.105
               : 0.085,
         ),
-        tireRubber,
+        front ? tireRubber : this.rearTireMaterial,
       );
       tire.name = "Profiled radial tire with recessed tread";
       assembly.add(tire);
@@ -949,7 +961,7 @@ export class BikeModel {
       assembly.add(tube([-0.086, 0, 0], [0.086, 0, 0], 0.036, silver));
       const rotorGeo = brakeRotor(front);
       for (const side of front ? [-1, 1] : [1]) {
-        const rotor = new T.Mesh(rotorGeo, silver);
+        const rotor = new T.Mesh(rotorGeo, this.brakeHeatMaterial);
         rotor.position.x = side * (front ? 0.08 : 0.098);
         rotor.name = "Through-drilled stainless brake rotor";
         assembly.add(rotor);
@@ -1388,7 +1400,7 @@ export class BikeModel {
           12,
           false,
         ),
-        silver,
+        this.exhaustHeatMaterial,
       );
       header.name = "Bent stainless exhaust header";
       g.add(header);
@@ -1693,6 +1705,14 @@ export class BikeModel {
   animate(b: Motorcycle, alpha: number, inputBrake = 0, dt = 1 / 60) {
     const p = b.previous;
     this.damageRig.update(b.damage, b.impactSide);
+    this.tireMaterial.normalScale.setScalar(0.35 * (1 - 0.9 * b.frontWear));
+    this.tireMaterial.roughness = 0.88 - 0.16 * b.frontWear;
+    this.rearTireMaterial.normalScale.setScalar(0.35 * (1 - 0.9 * b.rearWear));
+    this.rearTireMaterial.roughness = 0.88 - 0.16 * b.rearWear;
+    this.brakeHeatMaterial.emissiveIntensity =
+      2 * Math.max(0, (b.brakeTemperature - 350) / 500) ** 2;
+    this.exhaustHeatMaterial.emissiveIntensity =
+      0.7 * Math.max(0, (b.exhaustTemperature - 500) / 350) ** 2;
     this.root.position.set(
       lerp(p.x, b.x, alpha),
       lerp(p.y, b.y, alpha),

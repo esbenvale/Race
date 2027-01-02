@@ -163,13 +163,15 @@ export class RacerAI {
       0.2,
       dt,
     );
+    const effectiveGrip = Math.min(b.spec.grip, b.availableGrip);
     const v = b.speed,
       look = 9 + v * 0.58;
     let safeSpeed = 88;
     for (let d = 8; d < 135; d += 8) {
       const p = track.at(road.t + d / track.length),
         cornerSpeed = Math.sqrt(
-          (b.spec.grip * 9.81 * 0.72) / Math.max(0.0015, Math.abs(p.curvature)),
+          (effectiveGrip * 9.81 * 0.7) /
+            Math.max(0.0015, Math.abs(p.curvature)),
         );
       const reachable = Math.sqrt(
         cornerSpeed ** 2 + 2 * b.spec.brake * 0.7 * Math.max(0, d - 10),
@@ -207,7 +209,7 @@ export class RacerAI {
       (2 * Math.sin(error) * Math.max(v * v, 20)) / (look * 9.81),
     );
     const steer = clamp(
-      lean / Math.max(0.2, leanAuthority(v, b.spec.grip)) +
+      lean / Math.max(0.2, leanAuthority(v, effectiveGrip)) +
         (lean + b.lean) * 0.27,
       -1,
       1,
@@ -217,7 +219,7 @@ export class RacerAI {
     // while the contact patches are already generating cornering force.
     const lateral =
       Math.abs(9.81 * Math.tan(b.lean)) + Math.abs(Math.sin(road.bank) * 9.81);
-    const limit = b.spec.grip * 9.81 * 0.84;
+    const limit = effectiveGrip * 9.81 * 0.8;
     const budget = Math.sqrt(Math.max(0.5, limit * limit - lateral * lateral));
     const fullDrive =
       (b.spec.torque * b.spec.ratios[b.gear - 1] * b.spec.finalDrive * 0.93) /

@@ -29,7 +29,7 @@ export class Replay {
   duration = 0;
   readonly markers: { time: number; label: string }[] = [];
   constructor(public bikes: number) {
-    this.stride = bikes * 24;
+    this.stride = bikes * 32;
     this.data = new Float32Array(this.capacity * this.stride);
   }
   get endTime() {
@@ -77,6 +77,14 @@ export class Replay {
         b.acceleration,
         b.damage,
         b.impactSide,
+        b.frontWear,
+        b.rearWear,
+        b.brakeTemperature,
+        b.exhaustTemperature,
+        b.frameDeflection,
+        b.frontLoad,
+        b.rearLoad,
+        b.availableGrip,
       ])
         this.data[i++] = v;
   }
@@ -87,8 +95,8 @@ export class Replay {
       next = Math.min(frame + 1, this.count - 1),
       alpha = pos - frame;
     bikes.forEach((b, n) => {
-      const i = frame * this.stride + n * 24,
-        j = next * this.stride + n * 24;
+      const i = frame * this.stride + n * 32,
+        j = next * this.stride + n * 32;
       const value = (k: number) =>
           lerp(this.data[i + k], this.data[j + k], alpha),
         discrete = (k: number) => this.data[i + k];
@@ -118,6 +126,14 @@ export class Replay {
       b.acceleration = value(21);
       b.damage = discrete(22);
       b.impactSide = discrete(23);
+      b.frontWear = value(24);
+      b.rearWear = value(25);
+      b.brakeTemperature = value(26);
+      b.exhaustTemperature = value(27);
+      b.frameDeflection = value(28);
+      b.frontLoad = value(29);
+      b.rearLoad = value(30);
+      b.availableGrip = value(31);
       b.recoveryTime = 0;
       b.recoveryLean = 0;
       b.snapshot();

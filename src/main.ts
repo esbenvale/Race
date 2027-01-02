@@ -5,6 +5,7 @@ import {
   persist,
   DEFAULT_BUILD,
   cleanBuild,
+  setupPreset,
   type Build,
   type Mode,
 } from "./core/config";
@@ -367,6 +368,15 @@ class Game {
       this.saveProfile();
       this.show("garage");
       this.ui.toast("Factory configuration restored");
+      return;
+    }
+    if (action === "setup-preset") {
+      this.save.current = setupPreset(this.save.current, String(value));
+      this.comparison = false;
+      this.rebuildPreview();
+      this.saveProfile();
+      this.show("garage");
+      this.ui.toast(`${value} setup applied · next session`);
       return;
     }
     if (action === "save-build") {
@@ -892,7 +902,10 @@ class Game {
         const pendingShift = this.control.shift;
         this.control = this.input.sample(dt);
         this.control.shift ||= pendingShift;
-        this.control.assisted = this.save.handling === "Assisted";
+        this.control.assisted = ["Arcade", "Assisted"].includes(
+          this.save.handling,
+        );
+        this.control.assistLevel = this.save.handling;
         this.accumulator += dt;
         let steps = 0;
         while (this.accumulator >= 1 / 120 && steps++ < 10 && this.running) {
